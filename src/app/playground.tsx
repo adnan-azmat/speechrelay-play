@@ -1,0 +1,376 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { toPcm16 } from "@/lib/audio";
+import { config, isConfigured } from "@/lib/config";
+import { StreamSession, type SessionEvent } from "@/lib/session";
+import {
+  applyFinal,
+  applyPartial,
+  observedLag,
+  rollingAverage,
+  type TranscriptState,
+} from "@/lib/transcript";
+import styles from "./page.module.css";
+
+type Phase =
+  | "idle"
+  | "requesting mic"
+  | "connecting"
+  | "streaming"
+  | "finishing"
+  | "done"
+  | "sign in"
+  | "error"
+  | "not configured";
+type SpeakerStatus = "candidate" | "admitted" | "suppressed";
+const workletSource = `class CaptureProcessor extends AudioWorkletProcessor { process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) this.port.postMessage(input); return true; } } registerProcessor('capture-processor', CaptureProcessor);`;
+
+function terminalMessage(code: number, draining: boolean): string {
+  if (draining && code === 1001)
+    return "The fleet is rolling. Start another session when capacity returns.";
+  if (code === 1006)
+    return "Connection lost. Your session cannot be resumed; please start another.";
+  if (code === 402) return "This account is out of credit.";
+  if (code === 401 || code === 403) return "Sign in to try the playground.";
+  if (code === 503) return "The fleet is at capacity. Please retry shortly.";
+  return "The session ended before its final transcript arrived.";
+}
+
+export default function Playground() {
+  const [phase, setPhase] = useState<Phase>(() =>
+    isConfigured() ? "idle" : "not configured",
+  );
+  const [message, setMessage] = useState("");
+  const [transcript, setTranscript] = useState<TranscriptState>({});
+  const [speakers, setSpeakers] = useState<Record<string, SpeakerStatus>>({});
+  const [lag, setLag] = useState<number>();
+  const tokenRef = useRef<string | undefined>(undefined);
+  const sessionRef = useRef<StreamSession | undefined>(undefined);
+  const streamRef = useRef<MediaStream | undefined>(undefined);
+  const contextRef = useRef<AudioContext | undefined>(undefined);
+  const sourceRef = useRef<MediaStreamAudioSourceNode | undefined>(undefined);
+  const sentSecondsRef = useRef(0);
+  const lagsRef = useRef<number[]>([]);
+  const drainingRef = useRef(false);
+  const terminalRef = useRef(false);
+
+  const cleanupAudio = () => {
+    sourceRef.current?.disconnect();
+    contextRef.current?.close().catch(() => undefined);
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    sourceRef.current = undefined;
+    contextRef.current = undefined;
+    streamRef.current = undefined;
+  };
+
+  useEffect(() => cleanupAudio, []);
+
+  const handleEvent = (event: SessionEvent) => {
+    if (event.type === "session.accepted") setPhase("streaming");
+    if (event.type === "speaker.update" && typeof event.speaker === "string") {
+      const speaker = event.speaker;
+      const status = event.status;
+      if (
+        typeof status === "string" &&
+        (status === "candidate" ||
+          status === "admitted" ||
+          status === "suppressed")
+      ) {
+        setSpeakers((current) => ({ ...current, [speaker]: status }));
+      }
+    }
+    if (event.type === "transcript.partial") {
+      const partial = event as unknown as Parameters<typeof applyPartial>[1];
+      setTranscript((current) => applyPartial(current, partial));
+      if (typeof partial.audio_end_s === "number") {
+        const next = [
+          ...lagsRef.current,
+          observedLag(sentSecondsRef.current, partial.audio_end_s),
+        ].slice(-8);
+        lagsRef.current = next;
+        setLag(rollingAverage(next));
+      }
+    }
+    if (event.type === "transcript.final")
+      setTranscript((current) =>
+        applyFinal(
+          current,
+          event as unknown as Parameters<typeof applyFinal>[1],
+        ),
+      );
+    if (event.type === "drain.notice") drainingRef.current = true;
+    if (event.type === "session.completed") {
+      terminalRef.current = true;
+      cleanupAudio();
+      setPhase("done");
+      setMessage("Final transcript received.");
+    }
+    if (event.type === "error") {
+      const code = typeof event.code === "number" ? event.code : 0;
+      setPhase(code === 401 || code === 403 ? "sign in" : "error");
+      setMessage(terminalMessage(code, false));
+    }
+  };
+
+  const beginCapture = async () => {
+    setPhase("requesting mic");
+    setMessage("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false },
+      });
+      streamRef.current = stream;
+      const context = new AudioContext();
+      contextRef.current = context;
+      const blobUrl = URL.createObjectURL(
+        new Blob([workletSource], { type: "application/javascript" }),
+      );
+      await context.audioWorklet.addModule(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+      const source = context.createMediaStreamSource(stream);
+      sourceRef.current = source;
+      const node = new AudioWorkletNode(context, "capture-processor");
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        const pcm = toPcm16(data, context.sampleRate, 16000);
+        sentSecondsRef.current += pcm.length / 16000;
+        sessionRef.current?.sendAudio(pcm);
+      };
+      source.connect(node);
+      node.connect(context.destination);
+      setPhase("connecting");
+      await fetchTokenAndConnect();
+    } catch {
+      cleanupAudio();
+      setPhase("error");
+      setMessage(
+        "Microphone access was not available. Check browser permissions and retry.",
+      );
+    }
+  };
+
+  const fetchTokenAndConnect = async () => {
+    if (!isConfigured()) return;
+    const workerWsUrl = config.workerWsUrl;
+    try {
+      const response = await fetch(`${config.appOrigin}/api/playground/token`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (response.status === 401 || response.status === 403) {
+        cleanupAudio();
+        setPhase("sign in");
+        return;
+      }
+      if (!response.ok) throw new Error("token request failed");
+      const body = (await response.json()) as {
+        token?: unknown;
+        expires_at?: unknown;
+      };
+      if (typeof body.token !== "string" || typeof body.expires_at !== "string")
+        throw new Error("invalid token response");
+      tokenRef.current = body.token;
+      sessionRef.current = new StreamSession(workerWsUrl!, tokenRef.current, {
+        onOpen: () => sessionRef.current?.sendCreate(),
+        onEvent: handleEvent,
+        onError: () => {
+          setPhase("error");
+          setMessage("The connection could not be established.");
+        },
+        onClose: (event) => {
+          tokenRef.current = undefined;
+          cleanupAudio();
+          if (!terminalRef.current) {
+            setPhase(
+              event.code === 401 || event.code === 403 ? "sign in" : "error",
+            );
+            setMessage(terminalMessage(event.code, drainingRef.current));
+          }
+        },
+      });
+    } catch {
+      cleanupAudio();
+      setPhase("error");
+      setMessage("We could not start a session. Please retry.");
+    }
+  };
+
+  const stop = () => {
+    setPhase("finishing");
+    sessionRef.current?.finish();
+    cleanupAudio();
+  };
+  const cancel = () => {
+    sessionRef.current?.cancel();
+    cleanupAudio();
+    terminalRef.current = true;
+    setPhase("done");
+    setMessage("Session stopped.");
+  };
+  const retry = () => {
+    setTranscript({});
+    setSpeakers({});
+    setLag(undefined);
+    sentSecondsRef.current = 0;
+    lagsRef.current = [];
+    drainingRef.current = false;
+    terminalRef.current = false;
+    setPhase("idle");
+    setMessage("");
+  };
+  const visibleSpeakers = Object.keys(speakers).filter((speaker) =>
+    /^speaker_[0-3]$/.test(speaker),
+  );
+
+  return (
+    <main className={styles.main}>
+      <section className={styles.card}>
+        <p className={styles.eyebrow}>SpeechRelay / playground</p>
+        <h1>Hear the conversation take shape.</h1>
+        <p className={styles.intro}>
+          Use your microphone to explore multi-talker transcription. Words
+          settle a moment behind the speaker while the session separates voices.
+        </p>
+        {phase === "not configured" ? (
+          <State
+            title="Playground not configured"
+            detail="This page needs its dashboard origin and worker connection before a session can start."
+          />
+        ) : null}
+        {phase === "sign in" ? (
+          <State
+            title="Sign in to try the playground"
+            detail="A dashboard session is required before a temporary playground token can be requested."
+            link
+          />
+        ) : null}
+        {phase === "error" ? (
+          <State title="Unable to continue" detail={message} action={retry} />
+        ) : null}
+        {phase === "done" ? (
+          <State title="Session complete" detail={message} action={retry} />
+        ) : null}
+        {(
+          [
+            "idle",
+            "requesting mic",
+            "connecting",
+            "streaming",
+            "finishing",
+          ] as Phase[]
+        ).includes(phase) ? (
+          <>
+            <div className={styles.controls}>
+              <button
+                type="button"
+                onClick={beginCapture}
+                disabled={phase !== "idle"}
+              >
+                {phase === "idle" ? "Start microphone" : phase}
+              </button>
+              {phase === "streaming" || phase === "finishing" ? (
+                <button
+                  type="button"
+                  className={styles.quiet}
+                  onClick={stop}
+                  disabled={phase === "finishing"}
+                >
+                  Finish session
+                </button>
+              ) : null}
+              {phase === "streaming" ? (
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  onClick={cancel}
+                >
+                  Stop
+                </button>
+              ) : null}
+            </div>
+            <p className={styles.status}>Status: {phase}</p>
+            <p className={styles.delay}>
+              Observed in this session, in this browser:{" "}
+              {lag === undefined
+                ? "waiting for partials"
+                : `${lag.toFixed(1)} s`}
+            </p>
+            <div className={styles.lanes}>
+              {visibleSpeakers.length ? (
+                visibleSpeakers.map((speaker) => (
+                  <Lane
+                    key={speaker}
+                    speaker={speaker}
+                    status={speakers[speaker]!}
+                    transcript={transcript[speaker]}
+                  />
+                ))
+              ) : (
+                <p className={styles.empty}>
+                  Speaker lanes appear when the worker identifies them.
+                </p>
+              )}
+            </div>
+          </>
+        ) : null}
+      </section>
+    </main>
+  );
+}
+
+function State({
+  title,
+  detail,
+  action,
+  link = false,
+}: {
+  title: string;
+  detail: string;
+  action?: () => void;
+  link?: boolean;
+}) {
+  return (
+    <div className={styles.state}>
+      <h2>{title}</h2>
+      <p>{detail}</p>
+      {link && config.appOrigin ? (
+        <a href={config.appOrigin}>Go to dashboard</a>
+      ) : null}
+      {action ? (
+        <button type="button" onClick={action}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  );
+}
+function Lane({
+  speaker,
+  status,
+  transcript,
+}: {
+  speaker: string;
+  status: SpeakerStatus;
+  transcript: TranscriptState[string] | undefined;
+}) {
+  return (
+    <article className={styles.lane}>
+      <header>
+        <span>{speaker.replace("_", " ")}</span>
+        <small className={styles[status]}>{status}</small>
+      </header>
+      <p>
+        {transcript?.committed.join(" ")}
+        {transcript?.openWord ? (
+          <>
+            {" "}
+            <em>{transcript.openWord}</em>
+          </>
+        ) : null}
+        {transcript?.gap ? (
+          <mark> A partial was missed; final text will fill this in.</mark>
+        ) : null}
+      </p>
+    </article>
+  );
+}

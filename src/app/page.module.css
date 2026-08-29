@@ -1,0 +1,103 @@
+.main {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background: radial-gradient(circle at top right, #263966, transparent 45%);
+}
+
+.card {
+  width: min(760px, 100%);
+  padding: clamp(1.5rem, 5vw, 3.5rem);
+  border: 1px solid #42516f;
+  border-radius: 24px;
+  background: rgba(13, 22, 42, 0.92);
+  box-shadow: 0 24px 70px #050914;
+}
+
+.eyebrow {
+  color: #91a7d8;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+
+.intro {
+  color: #bdc9df;
+  max-width: 620px;
+  line-height: 1.6;
+}
+
+.controls {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 2rem 0 1rem;
+}
+
+.quiet {
+  background: #d9e4fb;
+}
+
+.linkButton {
+  background: transparent;
+  color: #bcd0ff;
+  padding-inline: 0.3rem;
+}
+
+.status,
+.delay {
+  color: #9eb0d1;
+  font-size: 0.9rem;
+}
+
+.lanes {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1.5rem;
+}
+
+.lane {
+  border-left: 3px solid #8fb8ff;
+  padding: 0.9rem 1rem;
+  border-radius: 0 10px 10px 0;
+  background: #131f38;
+}
+
+.lane header {
+  display: flex;
+  justify-content: space-between;
+  text-transform: capitalize;
+}
+
+.candidate {
+  background: #3d5077;
+}
+
+.admitted {
+  background: #1e704f;
+}
+
+.suppressed {
+  background: #75533d;
+}
+
+.empty {
+  color: #899bbd;
+}
+
+.state {
+  margin-top: 2rem;
+  padding: 1.5rem;
+  border-radius: 14px;
+  background: #131f38;
+}
+
+.state h2 {
+  margin-top: 0;
+}
+
+.state button,
+.state a {
+  margin-top: 0.5rem;
+}
