@@ -26,13 +26,14 @@ type Phase =
 type SpeakerStatus = "candidate" | "admitted" | "suppressed";
 const workletSource = `class CaptureProcessor extends AudioWorkletProcessor { process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) this.port.postMessage(input); return true; } } registerProcessor('capture-processor', CaptureProcessor);`;
 
-function terminalMessage(code: number, draining: boolean): string {
+function terminalMessage(code: number | "overload", draining: boolean): string {
   if (draining && code === 1001)
     return "The fleet is rolling. Start another session when capacity returns.";
   if (code === 1006)
     return "Connection lost. Your session cannot be resumed; please start another.";
   if (code === 402) return "This account is out of credit.";
   if (code === 401 || code === 403) return "Sign in to try the playground.";
+  if (code === "overload") return terminalMessage(503, draining);
   if (code === 503) return "The fleet is at capacity. Please retry shortly.";
   return "The session ended before its final transcript arrived.";
 }
@@ -107,7 +108,10 @@ export default function Playground() {
       setMessage("Final transcript received.");
     }
     if (event.type === "error") {
-      const code = typeof event.code === "number" ? event.code : 0;
+      const code =
+        typeof event.code === "number" || event.code === "overload"
+          ? event.code
+          : 0;
       setPhase(code === 401 || code === 403 ? "sign in" : "error");
       setMessage(terminalMessage(code, false));
     }
@@ -288,6 +292,10 @@ export default function Playground() {
                 </button>
               ) : null}
             </div>
+            <p className={styles.status}>
+              This playground transcribes up to two speakers. Use the API for
+              more.
+            </p>
             <p className={styles.status}>Status: {phase}</p>
             <p className={styles.delay}>
               Observed in this session, in this browser:{" "}
