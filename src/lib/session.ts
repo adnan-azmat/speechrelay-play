@@ -1,5 +1,9 @@
 export type SessionEvent = Record<string, unknown> & { type: string };
 
+// The playground caps sessions at two speakers; the API supports up to four,
+// and "auto" was equivalent to four.
+export const PLAYGROUND_MAX_SPEAKERS = 2;
+
 type SessionHandlers = {
   onEvent: (event: SessionEvent) => void;
   onOpen?: () => void;
@@ -45,7 +49,7 @@ export class StreamSession {
       type: "session.create",
       protocol_version: "1.0",
       mode: "mt_asr",
-      expected_num_speakers: "auto",
+      expected_num_speakers: PLAYGROUND_MAX_SPEAKERS,
     });
   }
 
