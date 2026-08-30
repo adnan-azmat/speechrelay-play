@@ -3,6 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { toPcm16 } from "@/lib/audio";
 import { config, isConfigured } from "@/lib/config";
+import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
+import {
+  AT_CAPACITY_DETAIL,
+  AT_CAPACITY_TITLE,
+  FLEET_DOWN_COUNTED,
+  FLEET_DOWN_DETAIL,
+  FLEET_DOWN_TITLE,
+  closeOutcome,
+  terminalMessage,
+} from "@/lib/messages";
 import { StreamSession, type SessionEvent } from "@/lib/session";
 import {
   applyFinal,
@@ -22,21 +32,11 @@ type Phase =
   | "done"
   | "sign in"
   | "error"
-  | "not configured";
+  | "not configured"
+  | "fleet down"
+  | "at capacity";
 type SpeakerStatus = "candidate" | "admitted" | "suppressed";
 const workletSource = `class CaptureProcessor extends AudioWorkletProcessor { process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) this.port.postMessage(input); return true; } } registerProcessor('capture-processor', CaptureProcessor);`;
-
-function terminalMessage(code: number | "overload", draining: boolean): string {
-  if (draining && code === 1001)
-    return "The fleet is rolling. Start another session when capacity returns.";
-  if (code === 1006)
-    return "Connection lost. Your session cannot be resumed; please start another.";
-  if (code === 402) return "This account is out of credit.";
-  if (code === 401 || code === 403) return "Sign in to try the playground.";
-  if (code === "overload") return terminalMessage(503, draining);
-  if (code === 503) return "The fleet is at capacity. Please retry shortly.";
-  return "The session ended before its final transcript arrived.";
-}
 
 export default function Playground() {
   const [phase, setPhase] = useState<Phase>(() =>
@@ -46,6 +46,8 @@ export default function Playground() {
   const [transcript, setTranscript] = useState<TranscriptState>({});
   const [speakers, setSpeakers] = useState<Record<string, SpeakerStatus>>({});
   const [lag, setLag] = useState<number>();
+  const [fleetState, setFleetState] = useState<FleetState>("unknown");
+  const [fleetDownCounted, setFleetDownCounted] = useState(false);
   const tokenRef = useRef<string | undefined>(undefined);
   const sessionRef = useRef<StreamSession | undefined>(undefined);
   const streamRef = useRef<MediaStream | undefined>(undefined);
@@ -55,6 +57,7 @@ export default function Playground() {
   const lagsRef = useRef<number[]>([]);
   const drainingRef = useRef(false);
   const terminalRef = useRef(false);
+  const refusedRef = useRef(false);
 
   const cleanupAudio = () => {
     sourceRef.current?.disconnect();
@@ -66,6 +69,34 @@ export default function Playground() {
   };
 
   useEffect(() => cleanupAudio, []);
+
+  const showFleetDown = async () => {
+    setFleetState("down");
+    setPhase("fleet down");
+    setMessage("");
+    setFleetDownCounted(await reportAttempt(config.appOrigin!, "fleet_down"));
+  };
+
+  useEffect(() => {
+    if (!isConfigured()) return;
+    const appOrigin = config.appOrigin!;
+    let mounted = true;
+    const checkFleet = async () => {
+      const nextFleetState = await fetchFleetStatus(appOrigin);
+      if (!mounted) return;
+      setFleetState(nextFleetState);
+      if (nextFleetState === "down") {
+        setPhase("fleet down");
+        setMessage("");
+        const counted = await reportAttempt(appOrigin, "fleet_down");
+        if (mounted) setFleetDownCounted(counted);
+      }
+    };
+    void checkFleet();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleEvent = (event: SessionEvent) => {
     if (event.type === "session.accepted") setPhase("streaming");
@@ -108,16 +139,37 @@ export default function Playground() {
       setMessage("Final transcript received.");
     }
     if (event.type === "error") {
+      refusedRef.current = true;
       const code =
-        typeof event.code === "number" || event.code === "overload"
+        typeof event.code === "number" ||
+        event.code === "overload" ||
+        event.code === "not_ready"
           ? event.code
           : 0;
+      if (code === "overload" || code === 503) {
+        setPhase("at capacity");
+        setMessage(AT_CAPACITY_DETAIL);
+        void reportAttempt(config.appOrigin!, "at_capacity");
+        return;
+      }
       setPhase(code === 401 || code === 403 ? "sign in" : "error");
       setMessage(terminalMessage(code, false));
     }
   };
 
   const beginCapture = async () => {
+    if (!isConfigured()) return;
+    const appOrigin = config.appOrigin!;
+    // Leave "idle" before awaiting: the Start button is disabled on any other
+    // phase, and the fleet probe can take a couple of seconds.
+    setPhase("connecting");
+    setMessage("");
+    const nextFleetState = await fetchFleetStatus(appOrigin);
+    setFleetState(nextFleetState);
+    if (nextFleetState === "down") {
+      await showFleetDown();
+      return;
+    }
     setPhase("requesting mic");
     setMessage("");
     try {
@@ -184,11 +236,13 @@ export default function Playground() {
         onClose: (event) => {
           tokenRef.current = undefined;
           cleanupAudio();
-          if (!terminalRef.current) {
-            setPhase(
-              event.code === 401 || event.code === 403 ? "sign in" : "error",
-            );
-            setMessage(terminalMessage(event.code, drainingRef.current));
+          const outcome = closeOutcome(event.code, drainingRef.current, {
+            terminal: terminalRef.current,
+            refused: refusedRef.current,
+          });
+          if (outcome) {
+            setPhase(outcome.phase);
+            setMessage(outcome.message);
           }
         },
       });
@@ -219,8 +273,18 @@ export default function Playground() {
     lagsRef.current = [];
     drainingRef.current = false;
     terminalRef.current = false;
+    refusedRef.current = false;
+    setFleetDownCounted(false);
+    setFleetState("unknown");
     setPhase("idle");
     setMessage("");
+    if (!isConfigured()) return;
+    const appOrigin = config.appOrigin!;
+    void (async () => {
+      const nextFleetState = await fetchFleetStatus(appOrigin);
+      setFleetState(nextFleetState);
+      if (nextFleetState === "down") await showFleetDown();
+    })();
   };
   const visibleSpeakers = Object.keys(speakers).filter((speaker) =>
     /^speaker_[0-3]$/.test(speaker),
@@ -247,6 +311,22 @@ export default function Playground() {
             title="Sign in to try the playground"
             detail="A dashboard session is required before a temporary playground token can be requested."
             link
+          />
+        ) : null}
+        {phase === "fleet down" ? (
+          <State
+            title={FLEET_DOWN_TITLE}
+            detail={FLEET_DOWN_DETAIL}
+            followup={fleetDownCounted ? FLEET_DOWN_COUNTED : undefined}
+            waitlist
+            action={retry}
+          />
+        ) : null}
+        {phase === "at capacity" ? (
+          <State
+            title={AT_CAPACITY_TITLE}
+            detail={AT_CAPACITY_DETAIL}
+            action={retry}
           />
         ) : null}
         {phase === "error" ? (
@@ -347,18 +427,28 @@ function State({
   detail,
   action,
   link = false,
+  followup,
+  waitlist = false,
 }: {
   title: string;
   detail: string;
   action?: () => void;
   link?: boolean;
+  followup?: string;
+  waitlist?: boolean;
 }) {
   return (
     <div className={styles.state}>
       <h2>{title}</h2>
       <p>{detail}</p>
+      {followup ? <p>{followup}</p> : null}
       {link && config.appOrigin ? (
         <a href={config.appOrigin}>Go to dashboard</a>
+      ) : null}
+      {waitlist && config.apiWaitlistUrl ? (
+        <p>
+          <a href={config.apiWaitlistUrl}>Join the API waitlist</a>
+        </p>
       ) : null}
       {action ? (
         <button type="button" onClick={action}>

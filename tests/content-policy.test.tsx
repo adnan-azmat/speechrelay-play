@@ -5,6 +5,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Page from "@/app/page";
 import { SpeakerLimitNotice } from "@/app/playground";
 import { metadata } from "@/app/layout";
+import {
+  AT_CAPACITY_DETAIL,
+  AT_CAPACITY_TITLE,
+  FLEET_DOWN_COUNTED,
+  FLEET_DOWN_DETAIL,
+  FLEET_DOWN_TITLE,
+} from "@/lib/messages";
 import { textOf } from "./helpers/html";
 
 const pageHtml = renderToStaticMarkup(<Page />);
@@ -13,6 +20,11 @@ const siteCopy = [
   String(metadata.title ?? ""),
   String(metadata.description ?? ""),
   textOf(pageHtml),
+  FLEET_DOWN_TITLE,
+  FLEET_DOWN_DETAIL,
+  FLEET_DOWN_COUNTED,
+  AT_CAPACITY_TITLE,
+  AT_CAPACITY_DETAIL,
 ].join("\n");
 
 describe("content policy", () => {
@@ -37,6 +49,18 @@ describe("content policy", () => {
       process.env.NEXT_PUBLIC_API_WAITLIST_URL,
     ];
     expect(urls.every((url) => allowedUrls.includes(url))).toBe(true);
+  });
+});
+
+describe("fleet state copy", () => {
+  it("uses the owner-approved fleet-down and capacity detail", () => {
+    expect(AT_CAPACITY_DETAIL).toBe(
+      "All sessions are busy right now. Please try again in a few minutes.",
+    );
+    expect(FLEET_DOWN_DETAIL).toBe(
+      "SpeechRelay's transcription fleet runs on demand, and it is stopped at the moment. Nothing is wrong with your microphone or your connection.",
+    );
+    expect(FLEET_DOWN_DETAIL).not.toMatch(/upgrad|more capacity|soon|coming/i);
   });
 });
 
