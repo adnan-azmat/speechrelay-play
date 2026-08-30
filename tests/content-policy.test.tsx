@@ -3,10 +3,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import Page from "@/app/page";
+import { SpeakerLimitNotice } from "@/app/playground";
 import { metadata } from "@/app/layout";
 import { textOf } from "./helpers/html";
 
 const pageHtml = renderToStaticMarkup(<Page />);
+const speakerLimitHtml = renderToStaticMarkup(<SpeakerLimitNotice />);
 const siteCopy = [
   String(metadata.title ?? ""),
   String(metadata.description ?? ""),
@@ -26,13 +28,32 @@ describe("content policy", () => {
     expect(siteCopy).not.toMatch(
       /\d+(\.\d+)?\s*(s|sec|secs|second|seconds|ms)\b/i,
     ));
-  it("has no external URL except the configured dashboard link, script, or image", () => {
+  it("has no external URL except configured first-party links, scripts, or images", () => {
     expect(pageHtml).not.toMatch(/<script/i);
     expect(pageHtml).not.toMatch(/<img/i);
     const urls = pageHtml.match(/https?:\/\/[^"'\s<]+/g) ?? [];
-    expect(
-      urls.every((url) => url === process.env.NEXT_PUBLIC_APP_ORIGIN),
-    ).toBe(true);
+    const allowedUrls = [
+      process.env.NEXT_PUBLIC_APP_ORIGIN,
+      process.env.NEXT_PUBLIC_API_WAITLIST_URL,
+    ];
+    expect(urls.every((url) => allowedUrls.includes(url))).toBe(true);
+  });
+});
+
+describe("playground speaker limit", () => {
+  it("states the two-speaker limit and how extra voices are handled", () => {
+    expect(speakerLimitHtml).toContain("up to 2 speakers per session");
+    expect(speakerLimitHtml).toContain(
+      "extra voices are not given their own track",
+    );
+  });
+
+  it("marks four-speaker sessions as a forthcoming paid upgrade without a purchase control", () => {
+    expect(speakerLimitHtml).toContain(
+      "Four-speaker sessions are coming as a paid upgrade.",
+    );
+    expect(speakerLimitHtml).not.toMatch(/\$\s*\d|€\s*\d|£\s*\d|price/i);
+    expect(speakerLimitHtml).not.toMatch(/<(button|form)\b|checkout|purchase/i);
   });
 });
 
