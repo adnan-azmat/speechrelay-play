@@ -235,6 +235,7 @@ export default function Playground() {
           Use your microphone to explore multi-talker transcription. Words
           settle a moment behind the speaker while the session separates voices.
         </p>
+        <SpeakerLimitNotice />
         {phase === "not configured" ? (
           <State
             title="Playground not configured"
@@ -292,10 +293,6 @@ export default function Playground() {
                 </button>
               ) : null}
             </div>
-            <p className={styles.status}>
-              This playground transcribes up to two speakers. Use the API for
-              more.
-            </p>
             <p className={styles.status}>Status: {phase}</p>
             <p className={styles.delay}>
               Observed in this session, in this browser:{" "}
@@ -323,6 +320,25 @@ export default function Playground() {
         ) : null}
       </section>
     </main>
+  );
+}
+
+export function SpeakerLimitNotice() {
+  return (
+    <section className={styles.status} aria-labelledby="speaker-limit-title">
+      <h2 id="speaker-limit-title">Two-speaker playground</h2>
+      <p>
+        This playground handles up to 2 speakers per session. When more people
+        are talking, SpeechRelay separates two voices; extra voices are not
+        given their own track.
+      </p>
+      <p>Four-speaker sessions are coming as a paid upgrade.</p>
+      {config.apiWaitlistUrl ? (
+        <p>
+          <a href={config.apiWaitlistUrl}>Join the API waitlist</a>
+        </p>
+      ) : null}
+    </section>
   );
 }
 
