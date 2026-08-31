@@ -21,7 +21,8 @@ export class StreamSession {
     private readonly handlers: SessionHandlers,
   ) {
     // Browser WebSocket APIs cannot set Authorization headers. This subprotocol
-    // credential workaround depends on worker support and is unverified today.
+    // credential is verified worker-side by unit test, but has not been
+    // exercised through the production Cloudflare tunnel.
     this.socket = new WebSocket(url, ["dicon.v1", `bearer.${token}`]);
     this.socket.binaryType = "arraybuffer";
     this.socket.onopen = () => this.handlers.onOpen?.();
