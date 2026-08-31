@@ -4,6 +4,11 @@ export type SessionEvent = Record<string, unknown> & { type: string };
 // and "auto" was equivalent to four.
 export const PLAYGROUND_MAX_SPEAKERS = 2;
 
+const AUDIO_SAMPLE_RATE = 16_000;
+const AUDIO_FRAME_DURATION_MS = 320;
+export const AUDIO_FRAME_SAMPLES =
+  (AUDIO_SAMPLE_RATE * AUDIO_FRAME_DURATION_MS) / 1_000;
+
 type SessionHandlers = {
   onEvent: (event: SessionEvent) => void;
   onOpen?: () => void;
@@ -14,6 +19,7 @@ type SessionHandlers = {
 export class StreamSession {
   private socket: WebSocket;
   private accepted = false;
+  private audioBuffer = new Int16Array();
 
   constructor(
     url: string,
@@ -55,16 +61,39 @@ export class StreamSession {
   }
 
   sendAudio(frame: Int16Array) {
-    if (this.accepted && this.socket.readyState === WebSocket.OPEN)
-      this.socket.send(frame.buffer);
+    if (!(this.accepted && this.socket.readyState === WebSocket.OPEN)) return;
+
+    const buffered = new Int16Array(this.audioBuffer.length + frame.length);
+    buffered.set(this.audioBuffer);
+    buffered.set(frame, this.audioBuffer.length);
+    this.audioBuffer = buffered;
+
+    while (this.audioBuffer.length >= AUDIO_FRAME_SAMPLES) {
+      this.sendBufferedAudio(AUDIO_FRAME_SAMPLES);
+    }
   }
 
   finish() {
+    if (
+      this.accepted &&
+      this.socket.readyState === WebSocket.OPEN &&
+      this.audioBuffer.length > 0
+    ) {
+      this.sendBufferedAudio(this.audioBuffer.length);
+    }
     this.sendJson({ type: "stream.end" });
   }
 
   cancel() {
+    this.audioBuffer = new Int16Array();
     this.sendJson({ type: "session.cancel" });
+  }
+
+  private sendBufferedAudio(length: number) {
+    const batch = new Int16Array(length);
+    batch.set(this.audioBuffer.subarray(0, length));
+    this.socket.send(batch.buffer);
+    this.audioBuffer = this.audioBuffer.slice(length);
   }
 
   private sendJson(value: object) {
