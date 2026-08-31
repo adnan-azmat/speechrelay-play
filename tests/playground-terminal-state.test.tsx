@@ -1,0 +1,172 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const hooks = vi.hoisted(() => ({
+  cursor: 0,
+  refs: [] as { current: unknown }[],
+  values: [] as unknown[],
+}));
+type SessionHandlers = {
+  onError: () => void;
+  onEvent: (event: unknown) => void;
+};
+
+const sessions = vi.hoisted(() => [] as { handlers: SessionHandlers }[]);
+
+vi.mock("react", () => ({
+  useEffect: () => undefined,
+  useRef: (initialValue: unknown) => {
+    const index = hooks.cursor++;
+    return (hooks.refs[index] ??= { current: initialValue });
+  },
+  useState: (initialValue: unknown) => {
+    const index = hooks.cursor++;
+    if (!(index in hooks.values))
+      hooks.values[index] =
+        typeof initialValue === "function"
+          ? (initialValue as () => unknown)()
+          : initialValue;
+    return [
+      hooks.values[index],
+      (nextValue: unknown) => {
+        hooks.values[index] =
+          typeof nextValue === "function"
+            ? (nextValue as (current: unknown) => unknown)(hooks.values[index])
+            : nextValue;
+      },
+    ];
+  },
+}));
+
+vi.mock("@/lib/audio", () => ({ toPcm16: () => new Int16Array() }));
+vi.mock("@/lib/config", () => ({
+  config: {
+    appOrigin: "https://dashboard.example.test",
+    workerWsUrl: "wss://worker.example.test",
+  },
+  isConfigured: () => true,
+}));
+vi.mock("@/lib/fleet", () => ({
+  fetchFleetStatus: async () => "ready",
+  reportAttempt: async () => false,
+}));
+vi.mock("@/lib/session", () => ({
+  StreamSession: class {
+    constructor(_url: string, _token: string, handlers: SessionHandlers) {
+      sessions.push({ handlers });
+    }
+
+    sendAudio() {}
+    sendCreate() {}
+    finish() {}
+    cancel() {}
+  },
+}));
+
+import Playground from "@/app/playground";
+
+type Element = {
+  props?: { children?: unknown; onClick?: () => Promise<void> };
+};
+
+function findStartButton(node: unknown): Element | undefined {
+  if (!node || typeof node !== "object") return undefined;
+  const element = node as Element;
+  if (element.props?.children === "Start microphone") return element;
+  const children = element.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const match = findStartButton(child);
+    if (match) return match;
+  }
+  return undefined;
+}
+
+async function startSession() {
+  hooks.cursor = 0;
+  const startButton = findStartButton(Playground());
+  expect(startButton?.props?.onClick).toBeTypeOf("function");
+  await startButton?.props?.onClick?.();
+  return sessions[0]!.handlers;
+}
+
+function screen() {
+  return { phase: hooks.values[0], message: hooks.values[1] };
+}
+
+beforeEach(() => {
+  hooks.cursor = 0;
+  hooks.refs = [];
+  hooks.values = [];
+  sessions.length = 0;
+  vi.stubGlobal("fetch", async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ token: "token", expires_at: "2099-01-01" }),
+  }));
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getUserMedia: async () => ({
+        getTracks: () => [{ stop: () => undefined }],
+      }),
+    },
+  });
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      sampleRate = 16_000;
+      destination = {};
+      audioWorklet = { addModule: async () => undefined };
+      createMediaStreamSource() {
+        return { connect: () => undefined, disconnect: () => undefined };
+      }
+      close() {
+        return Promise.resolve();
+      }
+    },
+  );
+  vi.stubGlobal(
+    "AudioWorkletNode",
+    class {
+      port = { onmessage: null };
+      connect() {}
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("playground terminal session state", () => {
+  it("keeps the completed outcome when a later socket error fires", async () => {
+    const handlers = await startSession();
+
+    handlers.onEvent({ type: "session.completed" });
+    handlers.onError();
+
+    expect(screen()).toEqual({
+      phase: "done",
+      message: "Final transcript received.",
+    });
+  });
+
+  it("keeps a specific refusal outcome when a later socket error fires", async () => {
+    const handlers = await startSession();
+
+    handlers.onEvent({ type: "error", code: 402 });
+    handlers.onError();
+
+    expect(screen()).toEqual({
+      phase: "error",
+      message: "This account is out of credit.",
+    });
+  });
+
+  it("shows a connection error before any terminal state", async () => {
+    const handlers = await startSession();
+
+    handlers.onError();
+
+    expect(screen()).toEqual({
+      phase: "error",
+      message: "The connection could not be established.",
+    });
+  });
+});

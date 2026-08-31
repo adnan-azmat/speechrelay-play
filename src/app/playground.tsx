@@ -237,6 +237,9 @@ export default function Playground() {
         onOpen: () => sessionRef.current?.sendCreate(),
         onEvent: handleEvent,
         onError: () => {
+          // See the matching rationale above closeOutcome: a late error must not
+          // replace a specific terminal outcome.
+          if (terminalRef.current || refusedRef.current) return;
           setPhase("error");
           setMessage("The connection could not be established.");
         },
