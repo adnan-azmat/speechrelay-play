@@ -7,6 +7,10 @@ export const AT_CAPACITY_TITLE = "All sessions are busy";
 export const AT_CAPACITY_DETAIL =
   "All sessions are busy right now. Please try again in a few minutes.";
 
+export function grantLimitMessage(): string {
+  return "You have used all of today's playground sessions. Please try again tomorrow.";
+}
+
 export function terminalMessage(
   code: number | "overload" | "not_ready",
   draining: boolean,
@@ -21,7 +25,7 @@ export function terminalMessage(
     return "The fleet is starting up. Please try again in a moment.";
   if (code === "overload") return terminalMessage(503, draining);
   if (code === 503 || code === 1013) return AT_CAPACITY_DETAIL;
-  return "The session ended before its final transcript arrived.";
+  return `The session ended before its final transcript arrived (code ${code}).`;
 }
 
 export type ClosePhase = "at capacity" | "sign in" | "error";

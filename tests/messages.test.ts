@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AT_CAPACITY_DETAIL,
   closeOutcome,
+  grantLimitMessage,
   terminalMessage,
 } from "@/lib/messages";
 
@@ -27,15 +28,29 @@ describe("terminalMessage", () => {
     expect(terminalMessage(1013, false)).toBe(AT_CAPACITY_DETAIL);
   });
 
-  it("maps a not-ready handshake and unknown codes", () => {
+  it("maps a not-ready handshake", () => {
     expect(terminalMessage("not_ready", false)).toBe(
       "The fleet is starting up. Please try again in a moment.",
     );
+  });
+
+  it("includes unmapped close codes in the fallback", () => {
+    expect(terminalMessage(1011, false)).toBe(
+      "The session ended before its final transcript arrived (code 1011).",
+    );
     expect(terminalMessage(1001, false)).toBe(
-      "The session ended before its final transcript arrived.",
+      "The session ended before its final transcript arrived (code 1001).",
     );
     expect(terminalMessage(999, false)).toBe(
-      "The session ended before its final transcript arrived.",
+      "The session ended before its final transcript arrived (code 999).",
+    );
+  });
+});
+
+describe("grantLimitMessage", () => {
+  it("explains that today's playground session limit is used", () => {
+    expect(grantLimitMessage()).toBe(
+      "You have used all of today's playground sessions. Please try again tomorrow.",
     );
   });
 });
