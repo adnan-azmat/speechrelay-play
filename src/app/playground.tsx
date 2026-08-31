@@ -11,6 +11,7 @@ import {
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
   closeOutcome,
+  grantLimitMessage,
   terminalMessage,
 } from "@/lib/messages";
 import { StreamSession, type SessionEvent } from "@/lib/session";
@@ -216,6 +217,12 @@ export default function Playground() {
       if (response.status === 401 || response.status === 403) {
         cleanupAudio();
         setPhase("sign in");
+        return;
+      }
+      if (response.status === 429) {
+        cleanupAudio();
+        setPhase("error");
+        setMessage(grantLimitMessage());
         return;
       }
       if (!response.ok) throw new Error("token request failed");
