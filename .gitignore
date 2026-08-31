@@ -1,6 +1,7 @@
 # Secrets first. Nothing in this file may ever be relaxed without a review.
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 
