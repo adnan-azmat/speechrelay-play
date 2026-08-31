@@ -7,7 +7,7 @@ A registration-gated browser playground for multi-talker transcription. It captu
 Set these public browser variables in your shell, then run `pnpm dev`:
 
 - `NEXT_PUBLIC_APP_ORIGIN`: dashboard origin that mints the short-lived playground token.
-- `NEXT_PUBLIC_WORKER_WS_URL`: worker `/v1/stream` WebSocket address.
+- `NEXT_PUBLIC_WORKER_WS_URL`: worker `/v1/stream` WebSocket address; eventually `wss://api.speechrelay.online/v1/stream`. Leave unset until the Cloudflare tunnel exists.
 
 Both values are intentionally unset by default. The page shows a configuration state until both are supplied.
 
