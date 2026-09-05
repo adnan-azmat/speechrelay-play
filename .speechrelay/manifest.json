@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "repo": {
+    "name": "speechrelay-play",
+    "role": "Live playground for SpeechRelay: browser mic capture over a WebSocket into a live per-speaker transcript, on its own origin `play.speechrelay.online`, registration-gated. Never holds a real API key — only a short-lived, playground-scoped, credit-capped token."
+  },
+  "default_branch": "main",
+  "toolchain": {
+    "node": "24.3.0",
+    "package_manager": "pnpm@10.15.0"
+  },
+  "checks": {
+    "format": "pnpm format:check",
+    "lint": "pnpm lint",
+    "typecheck": "pnpm typecheck",
+    "test": "pnpm test",
+    "build": "pnpm build"
+  },
+  "central_queue": "https://github.com/adnan-azmat/speechrelay/issues",
+  "env": [
+    "NEXT_PUBLIC_APP_ORIGIN",
+    "NEXT_PUBLIC_API_WAITLIST_URL",
+    "NEXT_PUBLIC_WORKER_WS_URL"
+  ]
+}

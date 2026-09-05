@@ -133,3 +133,18 @@ Sortformer has exactly **4 speaker slots**. Never render, imply or offer a fifth
   elsewhere in this tree.
 - Smallest complete change that meets the stated criteria. No drive-by refactors.
 - Never invent completed work in a doc. If something was not measured, say so.
+
+## Agent entry points (Phase 1 foundation)
+
+`AGENTS.md` is the stable entry point for agents in this repo: role,
+toolchain, checks, and the working model (orchestrator vs lanes, routing,
+session start/end). Read it first; this file keeps the repo-specific working
+agreement and references rather than duplicates it.
+
+Strict facts are declared in `.speechrelay/manifest.json` and verified by the
+read-only doctor `scripts/session-doctor.mjs` — anything it cannot verify is
+reported as unknown or stale, never success. `scripts/check-text-hygiene.mjs`
+gates changed files for a missing final newline and never reformats anything.
+Check evidence per SHA lives in `.speechrelay/state/evidence/`; session
+handoff lives in `.speechrelay/state/`. Both are gitignored from within
+`.speechrelay/state/` itself.
