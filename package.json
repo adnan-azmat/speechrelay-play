@@ -5,6 +5,8 @@
   "packageManager": "pnpm@10.15.0",
   "scripts": {
     "dev": "next dev --webpack",
+    "doctor": "node scripts/session-doctor.mjs",
+    "text-hygiene": "node scripts/check-text-hygiene.mjs",
     "build": "next build --webpack",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
