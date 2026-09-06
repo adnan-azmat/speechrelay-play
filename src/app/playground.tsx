@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { toPcm16 } from "@/lib/audio";
+import { PcmResampler } from "@/lib/audio";
 import { config, isConfigured } from "@/lib/config";
 import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
 import {
@@ -54,6 +54,8 @@ export default function Playground() {
   const streamRef = useRef<MediaStream | undefined>(undefined);
   const contextRef = useRef<AudioContext | undefined>(undefined);
   const sourceRef = useRef<MediaStreamAudioSourceNode | undefined>(undefined);
+  const nodeRef = useRef<AudioWorkletNode | undefined>(undefined);
+  const generationRef = useRef(0);
   const sentSecondsRef = useRef(0);
   const lagsRef = useRef<number[]>([]);
   const drainingRef = useRef(false);
@@ -62,20 +64,39 @@ export default function Playground() {
 
   const cleanupAudio = () => {
     sourceRef.current?.disconnect();
+    // Detach before disconnecting: a worklet message already in flight would
+    // otherwise reach a capture whose audio graph is gone.
+    if (nodeRef.current) nodeRef.current.port.onmessage = null;
+    nodeRef.current?.disconnect?.();
     contextRef.current?.close().catch(() => undefined);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     sourceRef.current = undefined;
     contextRef.current = undefined;
     streamRef.current = undefined;
+    nodeRef.current = undefined;
   };
 
-  useEffect(() => cleanupAudio, []);
+  useEffect(
+    () => () => {
+      generationRef.current += 1;
+      sessionRef.current?.dispose();
+      sessionRef.current = undefined;
+      tokenRef.current = undefined;
+      cleanupAudio();
+    },
+    [],
+  );
 
-  const showFleetDown = async () => {
+  const showFleetDown = async (generation?: number) => {
+    if (generation !== undefined && generation !== generationRef.current)
+      return;
     setFleetState("down");
     setPhase("fleet down");
     setMessage("");
-    setFleetDownCounted(await reportAttempt(config.appOrigin!, "fleet_down"));
+    const counted = await reportAttempt(config.appOrigin!, "fleet_down");
+    if (generation !== undefined && generation !== generationRef.current)
+      return;
+    setFleetDownCounted(counted);
   };
 
   useEffect(() => {
@@ -137,7 +158,16 @@ export default function Playground() {
       terminalRef.current = true;
       cleanupAudio();
       setPhase("done");
-      setMessage("Final transcript received.");
+      const dropped = sessionRef.current?.droppedAudioSamples ?? 0;
+      setMessage(
+        `Final transcript received.${
+          dropped > 0
+            ? ` Some audio was dropped because the connection could not keep up (${(
+                dropped / 16000
+              ).toFixed(1)} s).`
+            : ""
+        }`,
+      );
     }
     if (event.type === "error") {
       refusedRef.current = true;
@@ -160,15 +190,18 @@ export default function Playground() {
 
   const beginCapture = async () => {
     if (!isConfigured()) return;
+    generationRef.current += 1;
+    const generation = generationRef.current;
     const appOrigin = config.appOrigin!;
     // Leave "idle" before awaiting: the Start button is disabled on any other
     // phase, and the fleet probe can take a couple of seconds.
     setPhase("connecting");
     setMessage("");
     const nextFleetState = await fetchFleetStatus(appOrigin);
+    if (generation !== generationRef.current) return;
     setFleetState(nextFleetState);
     if (nextFleetState === "down") {
-      await showFleetDown();
+      await showFleetDown(generation);
       return;
     }
     setPhase("requesting mic");
@@ -177,6 +210,7 @@ export default function Playground() {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false },
       });
+      if (generation !== generationRef.current) return;
       streamRef.current = stream;
       const context = new AudioContext();
       contextRef.current = context;
@@ -184,20 +218,25 @@ export default function Playground() {
         new Blob([workletSource], { type: "application/javascript" }),
       );
       await context.audioWorklet.addModule(blobUrl);
+      if (generation !== generationRef.current) return;
       URL.revokeObjectURL(blobUrl);
       const source = context.createMediaStreamSource(stream);
       sourceRef.current = source;
       const node = new AudioWorkletNode(context, "capture-processor");
+      nodeRef.current = node;
+      const resampler = new PcmResampler(context.sampleRate, 16000);
       node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-        const pcm = toPcm16(data, context.sampleRate, 16000);
-        sentSecondsRef.current += pcm.length / 16000;
-        sessionRef.current?.sendAudio(pcm);
+        if (generation !== generationRef.current) return;
+        const pcm = resampler.push(data);
+        sentSecondsRef.current +=
+          (sessionRef.current?.sendAudio(pcm) ?? 0) / 16000;
       };
       source.connect(node);
       node.connect(context.destination);
       setPhase("connecting");
-      await fetchTokenAndConnect();
+      await fetchTokenAndConnect(generation);
     } catch {
+      if (generation !== generationRef.current) return;
       cleanupAudio();
       setPhase("error");
       setMessage(
@@ -206,7 +245,7 @@ export default function Playground() {
     }
   };
 
-  const fetchTokenAndConnect = async () => {
+  const fetchTokenAndConnect = async (generation: number) => {
     if (!isConfigured()) return;
     const workerWsUrl = config.workerWsUrl;
     try {
@@ -214,6 +253,7 @@ export default function Playground() {
         method: "POST",
         credentials: "include",
       });
+      if (generation !== generationRef.current) return;
       if (response.status === 401 || response.status === 403) {
         cleanupAudio();
         setPhase("sign in");
@@ -230,13 +270,21 @@ export default function Playground() {
         token?: unknown;
         expires_at?: unknown;
       };
+      if (generation !== generationRef.current) return;
       if (typeof body.token !== "string" || typeof body.expires_at !== "string")
         throw new Error("invalid token response");
       tokenRef.current = body.token;
       sessionRef.current = new StreamSession(workerWsUrl!, tokenRef.current, {
-        onOpen: () => sessionRef.current?.sendCreate(),
-        onEvent: handleEvent,
+        onOpen: () => {
+          if (generation !== generationRef.current) return;
+          sessionRef.current?.sendCreate();
+        },
+        onEvent: (event) => {
+          if (generation !== generationRef.current) return;
+          handleEvent(event);
+        },
         onError: () => {
+          if (generation !== generationRef.current) return;
           // See the matching rationale above closeOutcome: a late error must not
           // replace a specific terminal outcome.
           if (terminalRef.current || refusedRef.current) return;
@@ -244,6 +292,7 @@ export default function Playground() {
           setMessage("The connection could not be established.");
         },
         onClose: (event) => {
+          if (generation !== generationRef.current) return;
           tokenRef.current = undefined;
           cleanupAudio();
           const outcome = closeOutcome(event.code, drainingRef.current, {
@@ -257,6 +306,7 @@ export default function Playground() {
         },
       });
     } catch {
+      if (generation !== generationRef.current) return;
       cleanupAudio();
       setPhase("error");
       setMessage("We could not start a session. Please retry.");
@@ -270,12 +320,17 @@ export default function Playground() {
   };
   const cancel = () => {
     sessionRef.current?.cancel();
+    sessionRef.current?.dispose();
     cleanupAudio();
     terminalRef.current = true;
     setPhase("done");
     setMessage("Session stopped.");
   };
   const retry = () => {
+    generationRef.current += 1;
+    const generation = generationRef.current;
+    sessionRef.current?.dispose();
+    sessionRef.current = undefined;
     setTranscript({});
     setSpeakers({});
     setLag(undefined);
@@ -292,8 +347,9 @@ export default function Playground() {
     const appOrigin = config.appOrigin!;
     void (async () => {
       const nextFleetState = await fetchFleetStatus(appOrigin);
+      if (generation !== generationRef.current) return;
       setFleetState(nextFleetState);
-      if (nextFleetState === "down") await showFleetDown();
+      if (nextFleetState === "down") await showFleetDown(generation);
     })();
   };
   const visibleSpeakers = Object.keys(speakers).filter((speaker) =>

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AUDIO_FRAME_SAMPLES,
+  AUDIO_MAX_BUFFERED_BYTES,
+  AUDIO_MAX_PENDING_SAMPLES,
   PLAYGROUND_MAX_SPEAKERS,
   StreamSession,
 } from "@/lib/session";
@@ -10,6 +12,7 @@ class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
 
   binaryType = "blob";
+  bufferedAmount = 0;
   readyState = FakeWebSocket.OPEN;
   onopen: (() => void) | null = null;
   onclose: ((event: CloseEvent) => void) | null = null;
@@ -26,6 +29,10 @@ class FakeWebSocket {
 
   send(payload: string | ArrayBufferLike) {
     this.sent.push(payload);
+  }
+
+  close() {
+    this.readyState = 3;
   }
 
   receive(event: object) {
@@ -140,6 +147,73 @@ describe("StreamSession", () => {
     session.sendAudio(new Int16Array(AUDIO_FRAME_SAMPLES));
 
     expect(binaryMessages(socket)).toEqual([]);
+  });
+
+  it("returns zero before acceptance and the accepted frame length afterwards", () => {
+    const { session, socket } = createSession();
+    const frame = new Int16Array([1, 2]);
+
+    expect(session.sendAudio(frame)).toBe(0);
+    expect(socket.sent).toEqual([]);
+    accept(socket);
+
+    expect(session.sendAudio(frame)).toBe(frame.length);
+  });
+
+  it("holds accepted audio while the socket is backpressured", () => {
+    const { session, socket } = createSession();
+    accept(socket);
+    socket.bufferedAmount = AUDIO_MAX_BUFFERED_BYTES + 1;
+    const frame = new Int16Array(AUDIO_FRAME_SAMPLES);
+
+    expect(session.sendAudio(frame)).toBe(frame.length);
+    expect(binaryMessages(socket)).toEqual([]);
+    socket.bufferedAmount = 0;
+    session.sendAudio(new Int16Array(1));
+
+    expect(binaryMessages(socket)).toHaveLength(1);
+    expect(samples(binaryMessages(socket)[0]!)).toHaveLength(
+      AUDIO_FRAME_SAMPLES,
+    );
+  });
+
+  it("bounds sustained socket backpressure by dropping whole new frames", () => {
+    const { session, socket } = createSession();
+    accept(socket);
+    socket.bufferedAmount = AUDIO_MAX_BUFFERED_BYTES + 1;
+    const frame = new Int16Array(AUDIO_FRAME_SAMPLES);
+
+    while (
+      (session as unknown as { audioBuffer: Int16Array }).audioBuffer.length +
+        frame.length <=
+      AUDIO_MAX_PENDING_SAMPLES
+    )
+      expect(session.sendAudio(frame)).toBe(frame.length);
+
+    expect(session.sendAudio(frame)).toBe(0);
+    expect(session.droppedAudioSamples).toBe(frame.length);
+    expect(binaryMessages(socket)).toEqual([]);
+  });
+
+  it("disposes once and ignores later socket messages", () => {
+    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+    let events = 0;
+    const session = new StreamSession("wss://example.test/session", "token", {
+      onEvent: () => {
+        events += 1;
+      },
+      onClose: () => undefined,
+      onError: () => undefined,
+    });
+    const socket = FakeWebSocket.instances[0]!;
+
+    session.dispose();
+    session.dispose();
+    socket.receive({ type: "error" });
+
+    expect(socket.readyState).toBe(3);
+    expect(events).toBe(0);
+    expect(session.sendAudio(new Int16Array(1))).toBe(0);
   });
 
   it("flushes the tail before ending the stream", () => {

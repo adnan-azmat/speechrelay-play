@@ -37,7 +37,18 @@ vi.mock("react", () => ({
   },
 }));
 
-vi.mock("@/lib/audio", () => ({ toPcm16: () => new Int16Array() }));
+vi.mock("@/lib/audio", () => ({
+  toPcm16: () => new Int16Array(),
+  PcmResampler: class {
+    push() {
+      return new Int16Array();
+    }
+
+    flush() {
+      return new Int16Array();
+    }
+  },
+}));
 vi.mock("@/lib/config", () => ({
   config: {
     appOrigin: "https://dashboard.example.test",
