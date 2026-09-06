@@ -63,6 +63,30 @@ describe("fetchFleetStatus", () => {
       },
     );
   });
+
+  it("never renders a failed readiness probe as a deliberate shutdown", async () => {
+    // A failed readiness probe must never be rendered as a deliberate
+    // shutdown, because the fleet-down copy tells the visitor the fleet was
+    // stopped on purpose.
+    await expect(
+      fetchFleetStatus(
+        appOrigin,
+        vi.fn().mockResolvedValue(new Response(null, { status: 500 })),
+      ),
+    ).resolves.toBe("unknown");
+    await expect(
+      fetchFleetStatus(
+        appOrigin,
+        vi.fn().mockRejectedValue(new Error("offline")),
+      ),
+    ).resolves.toBe("unknown");
+    await expect(
+      fetchFleetStatus(
+        appOrigin,
+        vi.fn().mockResolvedValue(new Response('{"fleet":"down"}')),
+      ),
+    ).resolves.toBe("down");
+  });
 });
 
 describe("reportAttempt", () => {

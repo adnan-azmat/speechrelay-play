@@ -54,3 +54,119 @@ export function closeOutcome(
     message: terminalMessage(code, draining),
   };
 }
+
+export type TokenFailureKind =
+  | "auth"
+  | "unverified"
+  | "exhausted"
+  | "throttled"
+  | "busy"
+  | "unavailable"
+  | "unknown";
+
+export type TokenFailure = {
+  kind: TokenFailureKind;
+  title: string;
+  detail: string;
+  /** Whether trying the same request again could plausibly succeed. */
+  retryable: boolean;
+  /** Whether to offer the dashboard sign-in link. */
+  signIn: boolean;
+};
+
+// signIn is false for exhausted and throttled because a user whose allowance
+// is spent gains nothing by signing in again, and offering the link is what
+// turns a refusal into a loop.
+export function tokenFailure(
+  status: number,
+  code?: string,
+): TokenFailure | null {
+  if (status < 400) return null;
+  if (status === 401)
+    return {
+      kind: "auth",
+      title: "Sign in to try the playground",
+      detail:
+        "A dashboard session is required before a temporary playground token can be requested.",
+      retryable: false,
+      signIn: true,
+    };
+  if (status === 403 && code === "playground_lifetime_exhausted")
+    return {
+      kind: "exhausted",
+      title: "You have used all of your free playground time",
+      detail:
+        "This account's free playground allowance is used up. Signing in again will not add more.",
+      retryable: false,
+      signIn: false,
+    };
+  if (status === 403 && code === "playground_account_unverified")
+    return {
+      kind: "unverified",
+      title: "Link a Google or GitHub account",
+      detail:
+        "Playground access requires signing in with Google or GitHub, so free time can be counted against one account.",
+      retryable: false,
+      signIn: true,
+    };
+  if (status === 403 && code === "no_organization")
+    return {
+      kind: "unavailable",
+      title: "The playground is not available",
+      detail:
+        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      retryable: false,
+      signIn: false,
+    };
+  if (status === 404)
+    return {
+      kind: "unavailable",
+      title: "The playground is not available",
+      detail:
+        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      retryable: false,
+      signIn: false,
+    };
+  if (status === 429)
+    return {
+      kind: "throttled",
+      title: "You have used today's playground sessions",
+      // Call grantLimitMessage() so the two copies can never drift.
+      detail: grantLimitMessage(),
+      retryable: false,
+      signIn: false,
+    };
+  if (status === 500 && code === "configuration_error")
+    return {
+      kind: "unavailable",
+      title: "The playground is not available",
+      detail:
+        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      retryable: false,
+      signIn: false,
+    };
+  if (status >= 500)
+    return {
+      kind: "busy",
+      title: "The playground could not start a session",
+      detail:
+        "The playground could not start a session just now. Please try again in a few minutes.",
+      retryable: true,
+      signIn: false,
+    };
+  return {
+    kind: "unknown",
+    title: "Unable to continue",
+    detail:
+      "The playground could not start a session, and the reason was not one we recognise.",
+    retryable: false,
+    signIn: false,
+  };
+}
+
+export function quotaWarningMessage(graceRemainingSeconds: number): string {
+  const remaining = Number.isNaN(graceRemainingSeconds)
+    ? 0
+    : Math.max(0, Math.round(graceRemainingSeconds));
+  return `This session has used its free audio allowance and will stop in about ${remaining} s.`;
+}

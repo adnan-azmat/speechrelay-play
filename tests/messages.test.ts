@@ -3,7 +3,9 @@ import {
   AT_CAPACITY_DETAIL,
   closeOutcome,
   grantLimitMessage,
+  quotaWarningMessage,
   terminalMessage,
+  tokenFailure,
 } from "@/lib/messages";
 
 describe("terminalMessage", () => {
@@ -99,5 +101,168 @@ describe("closeOutcome", () => {
       message:
         "The fleet is rolling. Start another session when capacity returns.",
     });
+  });
+});
+
+describe("tokenFailure", () => {
+  it("maps every row of the precedence table to its kind", () => {
+    expect(tokenFailure(401)?.kind).toBe("auth");
+    expect(tokenFailure(403, "playground_lifetime_exhausted")?.kind).toBe(
+      "exhausted",
+    );
+    expect(tokenFailure(403, "playground_account_unverified")?.kind).toBe(
+      "unverified",
+    );
+    expect(tokenFailure(403, "no_organization")?.kind).toBe("unavailable");
+    expect(tokenFailure(404)?.kind).toBe("unavailable");
+    expect(tokenFailure(429)?.kind).toBe("throttled");
+    expect(tokenFailure(500, "configuration_error")?.kind).toBe("unavailable");
+    expect(tokenFailure(500)?.kind).toBe("busy");
+    expect(tokenFailure(503)?.kind).toBe("busy");
+    expect(tokenFailure(403)?.kind).toBe("unknown");
+  });
+
+  it("never sends a spent allowance back through sign-in", () => {
+    // A user whose allowance is spent must never be sent back through
+    // sign-in: offering the link is what turns a refusal into a loop.
+    const failure = tokenFailure(403, "playground_lifetime_exhausted");
+    expect(failure?.signIn).toBe(false);
+    expect(failure?.detail).toContain("Signing in again will not add more.");
+  });
+
+  it("still offers sign-in for a missing session", () => {
+    expect(tokenFailure(401)?.signIn).toBe(true);
+  });
+
+  it("offers sign-in only for auth and unverified", () => {
+    const cases: Array<[number, string | undefined]> = [
+      [401, undefined],
+      [403, "playground_account_unverified"],
+      [403, "playground_lifetime_exhausted"],
+      [403, "no_organization"],
+      [404, undefined],
+      [429, undefined],
+      [500, "configuration_error"],
+      [500, undefined],
+      [503, undefined],
+      [403, undefined],
+      [418, "teapot"],
+    ];
+    for (const [status, code] of cases) {
+      const failure = tokenFailure(status, code);
+      expect(failure).not.toBeNull();
+      if (failure?.kind === "auth" || failure?.kind === "unverified") {
+        expect(failure.signIn).toBe(true);
+      } else {
+        expect(failure?.signIn).toBe(false);
+      }
+    }
+  });
+
+  it("returns null below 400", () => {
+    expect(tokenFailure(201)).toBeNull();
+    expect(tokenFailure(200)).toBeNull();
+  });
+
+  it("maps unrecognised failures to unknown", () => {
+    expect(tokenFailure(403)?.kind).toBe("unknown");
+    expect(tokenFailure(418, "teapot")?.kind).toBe("unknown");
+  });
+
+  it("marks only busy as retryable", () => {
+    expect(tokenFailure(500)?.retryable).toBe(true);
+    expect(tokenFailure(401)?.retryable).toBe(false);
+    expect(tokenFailure(403, "playground_account_unverified")?.retryable).toBe(
+      false,
+    );
+    expect(tokenFailure(403, "playground_lifetime_exhausted")?.retryable).toBe(
+      false,
+    );
+    expect(tokenFailure(429)?.retryable).toBe(false);
+    expect(tokenFailure(404)?.retryable).toBe(false);
+    expect(tokenFailure(500, "configuration_error")?.retryable).toBe(false);
+    expect(tokenFailure(403)?.retryable).toBe(false);
+  });
+
+  it("keeps the throttled detail equal to grantLimitMessage()", () => {
+    expect(tokenFailure(429)?.detail).toBe(grantLimitMessage());
+  });
+
+  it("uses the exact user-visible strings", () => {
+    expect(tokenFailure(401)).toEqual({
+      kind: "auth",
+      title: "Sign in to try the playground",
+      detail:
+        "A dashboard session is required before a temporary playground token can be requested.",
+      retryable: false,
+      signIn: true,
+    });
+    expect(tokenFailure(403, "playground_account_unverified")).toEqual({
+      kind: "unverified",
+      title: "Link a Google or GitHub account",
+      detail:
+        "Playground access requires signing in with Google or GitHub, so free time can be counted against one account.",
+      retryable: false,
+      signIn: true,
+    });
+    expect(tokenFailure(403, "playground_lifetime_exhausted")).toEqual({
+      kind: "exhausted",
+      title: "You have used all of your free playground time",
+      detail:
+        "This account's free playground allowance is used up. Signing in again will not add more.",
+      retryable: false,
+      signIn: false,
+    });
+    expect(tokenFailure(429)).toEqual({
+      kind: "throttled",
+      title: "You have used today's playground sessions",
+      detail: grantLimitMessage(),
+      retryable: false,
+      signIn: false,
+    });
+    expect(tokenFailure(503)).toEqual({
+      kind: "busy",
+      title: "The playground could not start a session",
+      detail:
+        "The playground could not start a session just now. Please try again in a few minutes.",
+      retryable: true,
+      signIn: false,
+    });
+    expect(tokenFailure(404)).toEqual({
+      kind: "unavailable",
+      title: "The playground is not available",
+      detail:
+        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      retryable: false,
+      signIn: false,
+    });
+    expect(tokenFailure(418, "teapot")).toEqual({
+      kind: "unknown",
+      title: "Unable to continue",
+      detail:
+        "The playground could not start a session, and the reason was not one we recognise.",
+      retryable: false,
+      signIn: false,
+    });
+  });
+});
+
+describe("quotaWarningMessage", () => {
+  it("rounds a normal value", () => {
+    expect(quotaWarningMessage(12.4)).toBe(
+      "This session has used its free audio allowance and will stop in about 12 s.",
+    );
+  });
+
+  it("renders a negative value as 0", () => {
+    expect(quotaWarningMessage(-5)).toBe(
+      "This session has used its free audio allowance and will stop in about 0 s.",
+    );
+  });
+
+  it("renders NaN as 0", () => {
+    expect(quotaWarningMessage(NaN)).toBe(
+      "This session has used its free audio allowance and will stop in about 0 s.",
+    );
   });
 });
