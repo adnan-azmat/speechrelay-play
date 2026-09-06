@@ -9,8 +9,12 @@ declare global {
       url: string;
       closed: boolean;
       sent: Array<{ binary: boolean; byteLength?: number; value?: string }>;
+      onmessage: unknown;
     }>;
     __driveSocket: (event: object) => void;
+    __driveSocketAt: (index: number, event: object) => void;
+    __setBufferedAmount: (index: number, value: number) => void;
+    __closeSocketAt: (index: number, code: number) => void;
     __playwrightTracks: MediaStreamTrack[];
   }
 }
@@ -74,6 +78,29 @@ export async function installFakeSocket(page: Page) {
       socket?.onmessage?.(
         new MessageEvent("message", { data: JSON.stringify(event) }),
       );
+    };
+    window.__driveSocketAt = (index, event) => {
+      const socket = window.__playwrightSockets[index] as
+        | FakeWebSocket
+        | undefined;
+      socket?.onmessage?.(
+        new MessageEvent("message", { data: JSON.stringify(event) }),
+      );
+    };
+    window.__setBufferedAmount = (index, value) => {
+      const socket = window.__playwrightSockets[index] as
+        | FakeWebSocket
+        | undefined;
+      if (socket) socket.bufferedAmount = value;
+    };
+    window.__closeSocketAt = (index, code) => {
+      const socket = window.__playwrightSockets[index] as
+        | FakeWebSocket
+        | undefined;
+      if (!socket) return;
+      socket.readyState = FakeWebSocket.CLOSED;
+      socket.closed = true;
+      socket.onclose?.(new CloseEvent("close", { code }));
     };
     window.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
 
@@ -148,6 +175,10 @@ export async function appSocket(page: Page) {
       ),
     workerOrigin,
   );
+}
+
+export async function appSockets(page: Page) {
+  return page.evaluate(() => window.__playwrightSockets);
 }
 
 export async function startSession(page: Page) {

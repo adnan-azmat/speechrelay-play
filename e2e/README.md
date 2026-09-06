@@ -11,6 +11,23 @@ audio only after session acceptance` — because it waits for a binary 10,240
 final transcript visible after session completion` — and `results.spec.ts` —
   `downloads the completed transcript as plain text`. Measured: 3 failed,
   7 passed.
+- **Removing the bounded pending-audio drop** in `sendAudio` fails
+  `backpressure.spec.ts` — `holds audio back under sustained backpressure and
+says so at the end` — because completion must report a positive dropped
+  duration. Measured 2026-09-07: 1 failed, 12 passed.
+- **Removing `dispose()` from `reset`** in `src/app/playground.tsx` fails
+  `reconnect.spec.ts` — `starts a clean second session and ignores the old
+socket` — because the old socket must read `closed` with its handlers detached.
+  Measured 2026-09-07: 1 failed, 12 passed.
+
+Both mutations were typechecked clean before running, so each one really
+compiled. Note what the second gate does and does not prove: because `reset()`
+disposes the old session, the old socket's handlers are already detached by the
+time a late message is driven at it, so removing **only** the generation guard
+while leaving disposal in place would not fail this test. Disposal and the
+generation counter are two layers over the same hazard, and this gate holds the
+outer one. The generation counter itself is covered by
+`tests/playground-lifecycle.test.tsx`.
 
 ## What this suite does not cover, and why
 
