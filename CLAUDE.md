@@ -148,3 +148,15 @@ Sortformer has exactly **4 speaker slots**. Never render, imply or offer a fifth
   elsewhere in this tree.
 - Smallest complete change that meets the stated criteria. No drive-by refactors.
 - Never invent completed work in a doc. If something was not measured, say so.
+
+## Writing: plain English, and comments that earn their place
+
+- **Write plain, standard English.** In instructions, comments, commit messages,
+  issue updates and customer-facing copy. No ornamental or cryptic phrasing, no
+  padding. A reader who was not in the conversation should understand it.
+- **Delete comments that restate what the code plainly does.** Keep and require
+  comments that explain **why** a non-obvious choice was made — a constraint, a
+  measurement, a bug that a naive change would reintroduce. Those are the most
+  valuable text in this project and several actively prevent regressions.
+- Prefer reuse and small modules over repetition. Do not add a second way to do
+  something that already has one.

@@ -171,3 +171,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Writing: plain English, and comments that earn their place
+
+- **Write plain, standard English.** In instructions, comments, commit messages,
+  issue updates and customer-facing copy. No ornamental or cryptic phrasing, no
+  padding. A reader who was not in the conversation should understand it.
+- **Delete comments that restate what the code plainly does.** Keep and require
+  comments that explain **why** a non-obvious choice was made — a constraint, a
+  measurement, a bug that a naive change would reintroduce. Those are the most
+  valuable text in this project and several actively prevent regressions.
+- Prefer reuse and small modules over repetition. Do not add a second way to do
+  something that already has one.
