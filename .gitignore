@@ -18,6 +18,7 @@ next-env.d.ts
 coverage/
 playwright-report/
 test-results/
+blob-report/
 *.tsbuildinfo
 
 # Editors and OS

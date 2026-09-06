@@ -1,0 +1,173 @@
+import { expect, type Page } from "@playwright/test";
+
+type TokenResponse = { status?: number; body?: object };
+const workerOrigin = "wss://worker.example.test";
+
+declare global {
+  interface Window {
+    __playwrightSockets: Array<{
+      url: string;
+      closed: boolean;
+      sent: Array<{ binary: boolean; byteLength?: number; value?: string }>;
+    }>;
+    __driveSocket: (event: object) => void;
+    __playwrightTracks: MediaStreamTrack[];
+  }
+}
+
+export async function installFakeSocket(page: Page) {
+  await page.addInitScript(() => {
+    const NativeWebSocket = window.WebSocket;
+    const workerOrigin = "wss://worker.example.test";
+    class FakeWebSocket {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      static readonly CLOSING = 2;
+      static readonly CLOSED = 3;
+      binaryType = "blob";
+      bufferedAmount = 0;
+      readyState = FakeWebSocket.CONNECTING;
+      onopen: (() => void) | null = null;
+      onclose: ((event: CloseEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onmessage: ((event: MessageEvent<string>) => void) | null = null;
+      readonly url: string;
+      readonly sent: Array<{
+        binary: boolean;
+        byteLength?: number;
+        value?: string;
+      }> = [];
+      closed = false;
+
+      constructor(url: string | URL, protocols?: string | string[]) {
+        const socketUrl = String(url);
+        if (!socketUrl.startsWith(workerOrigin))
+          return protocols === undefined
+            ? (new NativeWebSocket(url) as unknown as FakeWebSocket)
+            : (new NativeWebSocket(url, protocols) as unknown as FakeWebSocket);
+        this.url = socketUrl;
+        window.__playwrightSockets.push(this);
+        queueMicrotask(() => {
+          this.readyState = FakeWebSocket.OPEN;
+          this.onopen?.();
+        });
+      }
+
+      send(value: string | ArrayBuffer) {
+        if (typeof value === "string") this.sent.push({ binary: false, value });
+        else this.sent.push({ binary: true, byteLength: value.byteLength });
+      }
+
+      close() {
+        this.closed = true;
+        this.readyState = FakeWebSocket.CLOSED;
+        this.onclose?.(new CloseEvent("close"));
+      }
+    }
+
+    window.__playwrightSockets = [];
+    window.__playwrightTracks = [];
+    window.__driveSocket = (event) => {
+      const socket = window.__playwrightSockets.find((candidate) =>
+        candidate.url.startsWith(workerOrigin),
+      ) as FakeWebSocket | undefined;
+      socket?.onmessage?.(
+        new MessageEvent("message", { data: JSON.stringify(event) }),
+      );
+    };
+    window.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+
+    const getUserMedia = navigator.mediaDevices.getUserMedia.bind(
+      navigator.mediaDevices,
+    );
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      const stream = await getUserMedia(constraints);
+      window.__playwrightTracks.push(...stream.getTracks());
+      return stream;
+    };
+  });
+}
+
+export async function denyMicrophone(page: Page) {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException("Permission denied", "NotAllowedError");
+    };
+  });
+}
+
+export async function stubApi(page: Page, token: TokenResponse = {}) {
+  const unexpectedApiRequests: string[] = [];
+  await page.route("**/api/**", (route) => {
+    unexpectedApiRequests.push(route.request().url());
+    return route.abort();
+  });
+  await page.route("**/api/playground/status", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: '{"fleet":"up"}',
+    }),
+  );
+  await page.route("**/api/playground/attempts", (route) =>
+    route.fulfill({ status: 200 }),
+  );
+  await page.route("**/api/playground/token", (route) =>
+    route.fulfill({
+      status: token.status ?? 201,
+      contentType: "application/json",
+      body: JSON.stringify(
+        token.body ?? {
+          token: "test-only-value",
+          expires_at: "2099-01-01T00:00:00.000Z",
+        },
+      ),
+    }),
+  );
+  return () => expect(unexpectedApiRequests).toEqual([]);
+}
+
+export async function openPlayground(page: Page, token?: TokenResponse) {
+  await installFakeSocket(page);
+  const assertNoUnexpectedApiRequests = await stubApi(page, token);
+  await page.context().grantPermissions(["microphone"], {
+    origin: "http://127.0.0.1:3100",
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Start microphone" }),
+  ).toBeVisible();
+  return assertNoUnexpectedApiRequests;
+}
+
+export async function appSocket(page: Page) {
+  return page.evaluate(
+    (origin) =>
+      window.__playwrightSockets.find((socket) =>
+        socket.url.startsWith(origin),
+      ),
+    workerOrigin,
+  );
+}
+
+export async function startSession(page: Page) {
+  await page.getByRole("button", { name: "Start microphone" }).click();
+  await expect.poll(() => appSocket(page)).toBeTruthy();
+}
+
+export async function acceptSession(page: Page) {
+  await page.evaluate(() => window.__driveSocket({ type: "session.accepted" }));
+}
+
+export async function seedTranscript(page: Page) {
+  await startSession(page);
+  await acceptSession(page);
+  await page.evaluate(() =>
+    window.__driveSocket({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "alpha transcript words",
+    }),
+  );
+  await expect(page.getByText("alpha transcript words")).toBeVisible();
+}

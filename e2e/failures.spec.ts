@@ -1,0 +1,63 @@
+import { expect, test } from "@playwright/test";
+import { denyMicrophone, openPlayground, stubApi } from "./fixtures";
+
+test("reports a denied microphone permission", async ({ page }) => {
+  await denyMicrophone(page);
+  const assertNoUnexpectedApiRequests = await stubApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start microphone" }).click();
+  await expect(
+    page.getByText(
+      "Microphone access was not available. Check browser permissions and retry.",
+    ),
+  ).toBeVisible();
+  assertNoUnexpectedApiRequests();
+});
+
+test("does not turn a spent allowance into a sign-in or retry loop", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page, {
+    status: 403,
+    body: { error: { code: "playground_lifetime_exhausted" } },
+  });
+  await page.getByRole("button", { name: "Start microphone" }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: "You have used all of your free playground time",
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /sign in/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /retry/i })).toHaveCount(0);
+  assertNoUnexpectedApiRequests();
+});
+
+test("offers dashboard sign-in for an unauthorized token request", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page, {
+    status: 401,
+    body: { error: { code: "unauthorized" } },
+  });
+  await page.getByRole("button", { name: "Start microphone" }).click();
+  await expect(
+    page.getByRole("link", { name: "Go to dashboard" }),
+  ).toBeVisible();
+  assertNoUnexpectedApiRequests();
+});
+
+test("renders the daily session limit for a throttled token request", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page, {
+    status: 429,
+    body: { error: { code: "rate_limited" } },
+  });
+  await page.getByRole("button", { name: "Start microphone" }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: "You have used today's playground sessions",
+    }),
+  ).toBeVisible();
+  assertNoUnexpectedApiRequests();
+});

@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+import {
+  acceptSession,
+  appSocket,
+  openPlayground,
+  startSession,
+} from "./fixtures";
+
+// Only the in-document journey is a browser gate. A cross-document navigation
+// destroys the very context that would observe the old page's socket, so
+// `closed` reads back `undefined` no matter what the app did -- and React
+// unmount effects are not guaranteed to run on page unload anyway, so the
+// browser, not the app, is what closes that socket. Component unmount is
+// covered where it is actually observable, by
+// `tests/playground-lifecycle.test.tsx` ("disposes the session and isolates
+// handlers during unmount").
+test("cleans up the socket and microphone tracks after Stop", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await acceptSession(page);
+
+  await page.getByRole("button", { name: "Stop" }).click();
+
+  await expect
+    .poll(async () => ({
+      closed: (await appSocket(page))?.closed,
+      tracksEnded: await page.evaluate(() =>
+        window.__playwrightTracks.every(
+          (track) => track.readyState === "ended",
+        ),
+      ),
+    }))
+    .toEqual({ closed: true, tracksEnded: true });
+  assertNoUnexpectedApiRequests();
+});
