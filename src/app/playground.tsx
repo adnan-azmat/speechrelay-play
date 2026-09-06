@@ -11,8 +11,10 @@ import {
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
   closeOutcome,
-  grantLimitMessage,
+  quotaWarningMessage,
   terminalMessage,
+  tokenFailure,
+  type TokenFailure,
 } from "@/lib/messages";
 import { StreamSession, type SessionEvent } from "@/lib/session";
 import {
@@ -38,17 +40,38 @@ type Phase =
   | "at capacity";
 type SpeakerStatus = "candidate" | "admitted" | "suppressed";
 const workletSource = `class CaptureProcessor extends AudioWorkletProcessor { process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) this.port.postMessage(input); return true; } } registerProcessor('capture-processor', CaptureProcessor);`;
+const MAX_TOKEN_ATTEMPTS = 3;
+
+export function serializeTranscript(
+  transcript: TranscriptState,
+  speakers: string[],
+  quotaWarning: string,
+): string {
+  const blocks = speakers.map((speaker) => {
+    const entry = transcript[speaker];
+    const words = [...(entry?.committed ?? []), entry?.openWord ?? ""]
+      .filter(Boolean)
+      .join(" ");
+    return `${speaker.replace("_", " ")}\n${words}`;
+  });
+  return [...blocks, quotaWarning].filter(Boolean).join("\n\n");
+}
 
 export default function Playground() {
   const [phase, setPhase] = useState<Phase>(() =>
     isConfigured() ? "idle" : "not configured",
   );
   const [message, setMessage] = useState("");
+  const [tokenFailureState, setTokenFailureState] =
+    useState<TokenFailure | null>(null);
+  const [tokenAttemptCount, setTokenAttemptCount] = useState(0);
   const [transcript, setTranscript] = useState<TranscriptState>({});
   const [speakers, setSpeakers] = useState<Record<string, SpeakerStatus>>({});
   const [lag, setLag] = useState<number>();
   const [fleetState, setFleetState] = useState<FleetState>("unknown");
   const [fleetDownCounted, setFleetDownCounted] = useState(false);
+  const [quotaWarning, setQuotaWarning] = useState("");
+  const [resultNote, setResultNote] = useState("");
   const tokenRef = useRef<string | undefined>(undefined);
   const sessionRef = useRef<StreamSession | undefined>(undefined);
   const streamRef = useRef<MediaStream | undefined>(undefined);
@@ -61,6 +84,7 @@ export default function Playground() {
   const drainingRef = useRef(false);
   const terminalRef = useRef(false);
   const refusedRef = useRef(false);
+  const retryCountRef = useRef(0);
 
   const cleanupAudio = () => {
     sourceRef.current?.disconnect();
@@ -121,7 +145,11 @@ export default function Playground() {
   }, []);
 
   const handleEvent = (event: SessionEvent) => {
-    if (event.type === "session.accepted") setPhase("streaming");
+    if (event.type === "session.accepted") {
+      retryCountRef.current = 0;
+      setTokenAttemptCount(0);
+      setPhase("streaming");
+    }
     if (event.type === "speaker.update" && typeof event.speaker === "string") {
       const speaker = event.speaker;
       const status = event.status;
@@ -154,6 +182,17 @@ export default function Playground() {
         ),
       );
     if (event.type === "drain.notice") drainingRef.current = true;
+    if (
+      event.type === "quota.warning" &&
+      typeof event.grace_audio_seconds === "number" &&
+      typeof event.consumed_audio_seconds === "number"
+    ) {
+      setQuotaWarning(
+        quotaWarningMessage(
+          event.grace_audio_seconds - event.consumed_audio_seconds,
+        ),
+      );
+    }
     if (event.type === "session.completed") {
       terminalRef.current = true;
       cleanupAudio();
@@ -197,6 +236,7 @@ export default function Playground() {
     // phase, and the fleet probe can take a couple of seconds.
     setPhase("connecting");
     setMessage("");
+    setTokenFailureState(null);
     const nextFleetState = await fetchFleetStatus(appOrigin);
     if (generation !== generationRef.current) return;
     setFleetState(nextFleetState);
@@ -249,23 +289,35 @@ export default function Playground() {
     if (!isConfigured()) return;
     const workerWsUrl = config.workerWsUrl;
     try {
+      retryCountRef.current += 1;
+      setTokenAttemptCount(retryCountRef.current);
       const response = await fetch(`${config.appOrigin}/api/playground/token`, {
         method: "POST",
         credentials: "include",
       });
       if (generation !== generationRef.current) return;
-      if (response.status === 401 || response.status === 403) {
+      if (!response.ok) {
+        let code: string | undefined;
+        try {
+          const body = (await response.json()) as {
+            error?: { code?: unknown };
+          };
+          if (typeof body?.error?.code === "string") code = body.error.code;
+        } catch {
+          // Error bodies are optional, so a malformed one must not mask status.
+        }
+        const failure = tokenFailure(response.status, code);
         cleanupAudio();
-        setPhase("sign in");
-        return;
-      }
-      if (response.status === 429) {
-        cleanupAudio();
+        if (failure) {
+          setTokenFailureState(failure);
+          setPhase(failure.signIn ? "sign in" : "error");
+          setMessage(failure.detail);
+          return;
+        }
         setPhase("error");
-        setMessage(grantLimitMessage());
+        setMessage("We could not start a session. Please retry.");
         return;
       }
-      if (!response.ok) throw new Error("token request failed");
       const body = (await response.json()) as {
         token?: unknown;
         expires_at?: unknown;
@@ -326,7 +378,7 @@ export default function Playground() {
     setPhase("done");
     setMessage("Session stopped.");
   };
-  const retry = () => {
+  const reset = (preserveAttemptCount = false) => {
     generationRef.current += 1;
     const generation = generationRef.current;
     sessionRef.current?.dispose();
@@ -334,11 +386,18 @@ export default function Playground() {
     setTranscript({});
     setSpeakers({});
     setLag(undefined);
+    setQuotaWarning("");
+    setResultNote("");
+    setTokenFailureState(null);
     sentSecondsRef.current = 0;
     lagsRef.current = [];
     drainingRef.current = false;
     terminalRef.current = false;
     refusedRef.current = false;
+    if (!preserveAttemptCount) {
+      retryCountRef.current = 0;
+      setTokenAttemptCount(0);
+    }
     setFleetDownCounted(false);
     setFleetState("unknown");
     setPhase("idle");
@@ -352,9 +411,40 @@ export default function Playground() {
       if (nextFleetState === "down") await showFleetDown(generation);
     })();
   };
-  const visibleSpeakers = Object.keys(speakers).filter((speaker) =>
-    /^speaker_[0-3]$/.test(speaker),
+  const retry = () => {
+    reset(true);
+    void beginCapture();
+  };
+  const visibleSpeakers = Object.keys({ ...transcript, ...speakers }).filter(
+    (speaker) => /^speaker_[0-3]$/.test(speaker),
   );
+  const hasResults =
+    Object.keys(transcript).length > 0 || visibleSpeakers.length > 0;
+  const transcriptText = () =>
+    serializeTranscript(transcript, visibleSpeakers, quotaWarning);
+  const copyTranscript = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(transcriptText());
+      setResultNote("Transcript copied.");
+    } catch {
+      setResultNote("Copy is not available in this browser.");
+    }
+  };
+  const downloadTranscript = () => {
+    if (!URL.createObjectURL) {
+      setResultNote("Download is not available in this browser.");
+      return;
+    }
+    const url = URL.createObjectURL(
+      new Blob([transcriptText()], { type: "text/plain" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "speechrelay-transcript.txt";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <main className={styles.main}>
@@ -374,9 +464,24 @@ export default function Playground() {
         ) : null}
         {phase === "sign in" ? (
           <State
-            title="Sign in to try the playground"
-            detail="A dashboard session is required before a temporary playground token can be requested."
-            link
+            title={tokenFailureState?.title ?? "Sign in to try the playground"}
+            detail={
+              tokenFailureState?.detail ??
+              "A dashboard session is required before a temporary playground token can be requested."
+            }
+            link={tokenFailureState?.signIn ?? true}
+            action={
+              tokenFailureState?.retryable &&
+              tokenAttemptCount < MAX_TOKEN_ATTEMPTS
+                ? retry
+                : undefined
+            }
+            followup={
+              tokenFailureState?.retryable &&
+              tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
+                ? "Automatic retrying has stopped so your remaining free playground time is not spent. Reload the page to start over."
+                : undefined
+            }
           />
         ) : null}
         {phase === "fleet down" ? (
@@ -385,21 +490,43 @@ export default function Playground() {
             detail={FLEET_DOWN_DETAIL}
             followup={fleetDownCounted ? FLEET_DOWN_COUNTED : undefined}
             waitlist
-            action={retry}
+            action={() => reset()}
           />
         ) : null}
         {phase === "at capacity" ? (
           <State
             title={AT_CAPACITY_TITLE}
             detail={AT_CAPACITY_DETAIL}
-            action={retry}
+            action={() => reset()}
           />
         ) : null}
         {phase === "error" ? (
-          <State title="Unable to continue" detail={message} action={retry} />
+          <State
+            title={tokenFailureState?.title ?? "Unable to continue"}
+            detail={tokenFailureState?.detail ?? message}
+            action={
+              tokenFailureState?.retryable &&
+              tokenAttemptCount < MAX_TOKEN_ATTEMPTS
+                ? retry
+                : tokenFailureState
+                  ? undefined
+                  : () => reset()
+            }
+            followup={
+              tokenFailureState?.retryable &&
+              tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
+                ? "Automatic retrying has stopped so your remaining free playground time is not spent. Reload the page to start over."
+                : undefined
+            }
+          />
         ) : null}
         {phase === "done" ? (
-          <State title="Session complete" detail={message} action={retry} />
+          <State
+            title="Session complete"
+            detail={message}
+            action={() => reset()}
+            actionLabel={hasResults ? "Start over" : undefined}
+          />
         ) : null}
         {(
           [
@@ -446,23 +573,40 @@ export default function Playground() {
                 ? "waiting for partials"
                 : `${lag.toFixed(1)} s`}
             </p>
-            <div className={styles.lanes}>
-              {visibleSpeakers.length ? (
-                visibleSpeakers.map((speaker) => (
-                  <Lane
-                    key={speaker}
-                    speaker={speaker}
-                    status={speakers[speaker]!}
-                    transcript={transcript[speaker]}
-                  />
-                ))
-              ) : (
-                <p className={styles.empty}>
-                  Speaker lanes appear when the worker identifies them.
-                </p>
-              )}
-            </div>
+            {!hasResults ? (
+              <p className={styles.empty}>
+                Speaker lanes appear when the worker identifies them.
+              </p>
+            ) : null}
           </>
+        ) : null}
+        {hasResults ? (
+          <div className={styles.results}>
+            {quotaWarning ? (
+              <p className={styles.quotaWarning}>{quotaWarning}</p>
+            ) : null}
+            <div className={styles.lanes}>
+              {visibleSpeakers.map((speaker) => (
+                <Lane
+                  key={speaker}
+                  speaker={speaker}
+                  status={speakers[speaker] ?? "candidate"}
+                  transcript={transcript[speaker]}
+                />
+              ))}
+            </div>
+            <div className={styles.resultActions}>
+              <button type="button" onClick={copyTranscript}>
+                Copy transcript
+              </button>
+              <button type="button" onClick={downloadTranscript}>
+                Download transcript
+              </button>
+            </div>
+            {resultNote ? (
+              <p className={styles.resultNote}>{resultNote}</p>
+            ) : null}
+          </div>
         ) : null}
       </section>
     </main>
@@ -495,6 +639,7 @@ function State({
   link = false,
   followup,
   waitlist = false,
+  actionLabel = "Try again",
 }: {
   title: string;
   detail: string;
@@ -502,6 +647,7 @@ function State({
   link?: boolean;
   followup?: string;
   waitlist?: boolean;
+  actionLabel?: string;
 }) {
   return (
     <div className={styles.state}>
@@ -518,7 +664,7 @@ function State({
       ) : null}
       {action ? (
         <button type="button" onClick={action}>
-          Try again
+          {actionLabel}
         </button>
       ) : null}
     </div>

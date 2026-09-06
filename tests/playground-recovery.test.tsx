@@ -1,0 +1,381 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { quotaWarningMessage } from "@/lib/messages";
+import { serializeTranscript } from "@/app/playground";
+
+const hooks = vi.hoisted(() => ({
+  cursor: 0,
+  refs: [] as { current: unknown }[],
+  values: [] as unknown[],
+}));
+type SessionHandlers = {
+  onClose: (event: { code: number }) => void;
+  onEvent: (event: unknown) => void;
+};
+const sessions = vi.hoisted(() => [] as { handlers: SessionHandlers }[]);
+
+vi.mock("react", () => ({
+  useEffect: () => undefined,
+  useRef: (initialValue: unknown) => {
+    const index = hooks.cursor++;
+    return (hooks.refs[index] ??= { current: initialValue });
+  },
+  useState: (initialValue: unknown) => {
+    const index = hooks.cursor++;
+    if (!(index in hooks.values))
+      hooks.values[index] =
+        typeof initialValue === "function"
+          ? (initialValue as () => unknown)()
+          : initialValue;
+    return [
+      hooks.values[index],
+      (nextValue: unknown) => {
+        hooks.values[index] =
+          typeof nextValue === "function"
+            ? (nextValue as (current: unknown) => unknown)(hooks.values[index])
+            : nextValue;
+      },
+    ];
+  },
+}));
+vi.mock("@/lib/audio", () => ({
+  PcmResampler: class {
+    push() {
+      return new Int16Array();
+    }
+  },
+}));
+vi.mock("@/lib/config", () => ({
+  config: {
+    appOrigin: "https://dashboard.example.test",
+    workerWsUrl: "wss://worker.example.test",
+  },
+  isConfigured: () => true,
+}));
+vi.mock("@/lib/fleet", () => ({
+  fetchFleetStatus: async () => "ready",
+  reportAttempt: async () => false,
+}));
+vi.mock("@/lib/session", () => ({
+  StreamSession: class {
+    droppedAudioSamples = 0;
+
+    constructor(_url: string, _token: string, handlers: SessionHandlers) {
+      sessions.push({ handlers });
+    }
+
+    dispose() {}
+    sendAudio() {
+      return 0;
+    }
+    sendCreate() {}
+    finish() {}
+    cancel() {}
+  },
+}));
+
+import Playground from "@/app/playground";
+
+type Element = {
+  type?: unknown;
+  props?: {
+    children?: unknown;
+    href?: string;
+    // React hands a click handler its event object, so the harness models a
+    // handler that receives one; a handler whose first parameter is meaningful
+    // would otherwise read that event as an argument.
+    onClick?: (event?: unknown) => unknown;
+    [key: string]: unknown;
+  };
+};
+
+function text(node: unknown): string {
+  if (typeof node === "string") return node;
+  if (!node || typeof node !== "object") return "";
+  const element = node as Element;
+  if (typeof element.type === "function")
+    return text((element.type as (props: unknown) => unknown)(element.props));
+  const children = element.props?.children;
+  return (Array.isArray(children) ? children : [children]).map(text).join("");
+}
+
+function find(
+  node: unknown,
+  predicate: (element: Element) => boolean,
+): Element | undefined {
+  if (!node || typeof node !== "object") return undefined;
+  const element = node as Element;
+  if (predicate(element)) return element;
+  if (typeof element.type === "function") {
+    const match = find(
+      (element.type as (props: unknown) => unknown)(element.props),
+      predicate,
+    );
+    if (match) return match;
+  }
+  const children = element.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const match = find(child, predicate);
+    if (match) return match;
+  }
+  return undefined;
+}
+
+function render() {
+  hooks.cursor = 0;
+  return Playground();
+}
+
+function button(label: string) {
+  return find(render(), (element) => element.props?.children === label);
+}
+
+async function startSession() {
+  const start = button("Start microphone");
+  expect(start?.props?.onClick).toBeTypeOf("function");
+  await start?.props?.onClick?.();
+  return sessions.at(-1)?.handlers;
+}
+
+async function settle() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+beforeEach(() => {
+  hooks.cursor = 0;
+  hooks.refs = [];
+  hooks.values = [];
+  sessions.length = 0;
+  vi.stubGlobal("fetch", async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ token: "token", expires_at: "2099-01-01" }),
+  }));
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getUserMedia: async () => ({
+        getTracks: () => [{ stop: () => undefined }],
+      }),
+    },
+  });
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      sampleRate = 16_000;
+      destination = {};
+      audioWorklet = { addModule: async () => undefined };
+      createMediaStreamSource() {
+        return { connect: () => undefined, disconnect: () => undefined };
+      }
+      close() {
+        return Promise.resolve();
+      }
+    },
+  );
+  vi.stubGlobal(
+    "AudioWorkletNode",
+    class {
+      port = { onmessage: null };
+      connect() {}
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("playground recovery", () => {
+  it("keeps a completed session transcript visible", async () => {
+    const handlers = await startSession();
+    expect(handlers).toBeDefined();
+    if (!handlers) return;
+    handlers.onEvent({
+      type: "speaker.update",
+      speaker: "speaker_0",
+      status: "admitted",
+    });
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "final words",
+    });
+    handlers.onEvent({ type: "session.completed" });
+
+    expect(text(render())).toContain("final words");
+  });
+
+  it("keeps an interrupted session transcript visible", async () => {
+    const handlers = await startSession();
+    expect(handlers).toBeDefined();
+    if (!handlers) return;
+    handlers.onEvent({
+      type: "speaker.update",
+      speaker: "speaker_0",
+      status: "admitted",
+    });
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "partial words",
+    });
+    handlers.onClose({ code: 1006 });
+
+    expect(text(render())).toContain("partial words");
+  });
+
+  it("never offers sign-in for an exhausted allowance", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: { code: "playground_lifetime_exhausted" } }),
+    }));
+    await startSession();
+    const screen = render();
+
+    expect(text(screen)).toContain(
+      "You have used all of your free playground time",
+    );
+    expect(
+      find(
+        screen,
+        (element) => element.props?.href === "https://dashboard.example.test",
+      ),
+    ).toBeUndefined();
+    expect(
+      find(screen, (element) => element.props?.children === "Try again"),
+    ).toBeUndefined();
+  });
+
+  it("offers sign-in for a 401", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({}),
+    }));
+    await startSession();
+
+    expect(
+      find(
+        render(),
+        (element) => element.props?.href === "https://dashboard.example.test",
+      ),
+    ).toBeDefined();
+  });
+
+  it("shows grant-limit copy without retry for a throttled allowance", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 429,
+      json: async () => ({}),
+    }));
+    await startSession();
+    const screen = render();
+
+    expect(text(screen)).toContain("You have used today's playground sessions");
+    expect(
+      find(screen, (element) => element.props?.children === "Try again"),
+    ).toBeUndefined();
+  });
+
+  it("bounds the retry budget", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({}),
+    }));
+    await startSession();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await button("Try again")?.props?.onClick?.();
+      await settle();
+    }
+    const screen = render();
+
+    expect(
+      find(screen, (element) => element.props?.children === "Try again"),
+    ).toBeUndefined();
+    expect(text(screen)).toContain(
+      "Automatic retrying has stopped so your remaining free playground time is not spent. Reload the page to start over.",
+    );
+  });
+
+  it("clears the retry budget when the user explicitly starts over", async () => {
+    // React passes its event object as the handler's first argument, so a
+    // terminal screen's action button must not be a function whose first
+    // parameter means "keep the spent attempts".
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      status: 201,
+      json: async () => ({ token: "token", expires_at: "2099-01-01" }),
+    }));
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "error", code: "overload" });
+    await settle();
+
+    await button("Try again")?.props?.onClick?.({});
+    await settle();
+
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({}),
+    }));
+    await button("Start microphone")?.props?.onClick?.();
+    await settle();
+    expect(
+      find(render(), (element) => element.props?.children === "Try again"),
+    ).toBeDefined();
+    await button("Try again")?.props?.onClick?.();
+    await settle();
+    expect(
+      find(render(), (element) => element.props?.children === "Try again"),
+    ).toBeDefined();
+  });
+
+  it("renders remaining quota grace rather than its threshold", async () => {
+    const handlers = await startSession();
+    expect(handlers).toBeDefined();
+    if (!handlers) return;
+    handlers.onEvent({
+      type: "speaker.update",
+      speaker: "speaker_0",
+      status: "admitted",
+    });
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "words",
+    });
+    handlers.onEvent({
+      type: "quota.warning",
+      quota_audio_seconds: 300,
+      consumed_audio_seconds: 300,
+      grace_audio_seconds: 375,
+    });
+
+    expect(text(render())).toContain(quotaWarningMessage(75));
+    expect(text(render())).not.toContain(quotaWarningMessage(375));
+  });
+
+  it("serialises speaker headings and committed words", () => {
+    expect(
+      serializeTranscript(
+        {
+          speaker_0: {
+            committed: ["hello", "there"],
+            openWord: "friend",
+            revision: 1,
+            gap: false,
+          },
+          speaker_1: {
+            committed: ["second"],
+            openWord: "",
+            revision: 1,
+            gap: false,
+          },
+        },
+        ["speaker_0", "speaker_1"],
+        "",
+      ),
+    ).toBe("speaker 0\nhello there friend\n\nspeaker 1\nsecond");
+  });
+});
