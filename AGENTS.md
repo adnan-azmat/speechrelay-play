@@ -48,7 +48,10 @@ Foundation gates added by Phase 1 (N02/N03):
 - Check evidence is recorded per SHA in `.speechrelay/state/evidence/<sha>.json`
   (schema 1: `sha`, `checks` all `"pass"`). The doctor only reports evidence
   that matches the checked-out SHA; anything else is stale. Evidence and
-  session state live under `.speechrelay/state/`, which is gitignored.
+  session state live under `.speechrelay/state/`, which is gitignored. The
+  opt-in producer is `node scripts/session-doctor.mjs --write-evidence`; it
+  refuses a dirty tree and writes gitignored, per-checkout local evidence only
+  — never shared state.
 
 ## Working model — required, not guidance
 
@@ -158,3 +161,13 @@ hand off through the issue and the state file (`.speechrelay/state/`) —
   Node builtins.
 - No cloud mutations, nothing that costs money. Never invent a measurement, a
   benchmark, a cost, or an issue number.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
