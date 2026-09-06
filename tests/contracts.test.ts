@@ -26,6 +26,7 @@ function assertPlaygroundEntitlementPolicy(value: Record<string, unknown>) {
     allowed_modes: ["mt_asr"],
     audio_seconds_per_grant: 300,
     grants_per_day: 5,
+    issued_scopes: ["asr", "mode_mt", "speakers_2"],
     lifetime_audio_seconds: 3600,
     max_expected_speakers: 2,
     scope: "asr",
@@ -36,14 +37,14 @@ function assertPlaygroundEntitlementPolicy(value: Record<string, unknown>) {
 }
 
 function assertHandledEvents(events: Array<Record<string, unknown>>) {
-  expect(events.map((event) => event.type)).toEqual(
-    expect.arrayContaining([
-      "transcript.partial",
-      "session.completed",
-      "error",
-      "quota.warning",
-    ]),
-  );
+  // arrayContaining reads like a whole-list check but is not one.
+  expect(events.map((event) => event.type).sort()).toEqual([
+    "error",
+    "quota.warning",
+    "session.completed",
+    "session.state",
+    "transcript.partial",
+  ]);
   expect(events.find((event) => event.type === "error")?.code).toBe("overload");
 }
 
@@ -68,6 +69,25 @@ describe("pinned supplier contract", () => {
     expect(terminalMessage("overload", false)).toContain("busy");
     expect(terminalMessage("not_ready", false)).toContain("starting");
     assertPlaygroundEntitlementPolicy(policy);
+    expect(policy.issued_scopes).toEqual([
+      policy.scope,
+      "mode_mt",
+      `speakers_${policy.max_expected_speakers}`,
+    ]);
+    const differentSpeakerPolicy = {
+      ...policy,
+      max_expected_speakers: 4,
+    };
+    expect([
+      policy.scope,
+      "mode_mt",
+      `speakers_${differentSpeakerPolicy.max_expected_speakers}`,
+    ]).not.toEqual(policy.issued_scopes);
+    const withoutIssuedScopes = structuredClone(policy);
+    delete withoutIssuedScopes.issued_scopes;
+    expect(() =>
+      assertPlaygroundEntitlementPolicy(withoutIssuedScopes),
+    ).toThrow();
   });
 
   it("rejects event enums and entitlement drift in memory", () => {
