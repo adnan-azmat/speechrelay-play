@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { SiteFooter, SiteHeader } from "@/design/site-chrome";
+// Tokens define custom properties, base consumes them, and globals must come last.
+import "@/design/tokens.css";
+import "@/design/base.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +16,11 @@ export default function RootLayout({
 }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <SiteHeader current="play" />
+        <main id="main">{children}</main>
+        <SiteFooter />
+      </body>
     </html>
   );
 }

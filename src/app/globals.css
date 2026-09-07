@@ -1,14 +1,10 @@
-:root {
-  color-scheme: dark;
-}
 * {
   box-sizing: border-box;
 }
-body {
-  margin: 0;
-  background: #0b1120;
-  color: #e8edf7;
-  font-family: Arial, sans-serif;
+/* --measure is a prose measure; the playground is not prose. */
+main {
+  width: min(100% - 2rem, 1100px);
+  margin: 0 auto;
 }
 
 h1 {
@@ -18,13 +14,14 @@ h1 {
   line-height: 1;
 }
 
+/* Scope links to main so the shared chrome remains plain navigation. */
 button,
-a {
+main a {
   display: inline-block;
   border: 0;
   border-radius: 999px;
-  background: #8fb8ff;
-  color: #071226;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
   font: inherit;
   font-weight: 700;
   padding: 0.75rem 1rem;
@@ -48,7 +45,7 @@ em {
 
 mark {
   margin-left: 0.4rem;
-  background: #ffcc74;
-  color: #29200e;
+  background: var(--color-highlight);
+  color: var(--color-highlight-ink);
   padding: 0.15rem 0.3rem;
 }
