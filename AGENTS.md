@@ -186,6 +186,19 @@ checked by `tests/contracts.test.ts` with no sibling checkout. Update it only by
 copying the supplier's files and checking with `cmp`; never regenerate or
 reformat it here (`.prettierignore` excludes it on purpose).
 
+**Shared front-end files are vendored from `speechrelay-www`; never edit them
+here.** `src/design/`, `scripts/session-doctor.mjs`,
+`scripts/check-text-hygiene.mjs` and `scripts/vendor-pin.mjs` are copies pinned
+to a supplier commit in `src/design/manifest.json` and `scripts/vendored.json`.
+Change them in `speechrelay-www`, commit there, then update the copies here. The
+offline test only proves the copies match their own pins; comparing with the
+supplier needs its checkout:
+
+```bash
+node scripts/vendor-pin.mjs check --supplier ../speechrelay-www
+node scripts/vendor-pin.mjs update --supplier ../speechrelay-www
+```
+
 ## Repo layout
 
 | path                 | what lives there                                                        |
