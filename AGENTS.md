@@ -1,176 +1,239 @@
 # AGENTS.md — speechrelay-play
 
-Stable entry point for every agent (Claude Code, Codex CLI, opencode) working
-in this repo. `CLAUDE.md` keeps the repo-specific working agreement and
-references this file; do not duplicate the content of one in the other.
+The working agreement for every agent (Claude Code, Codex CLI, opencode) in this
+repository. `CLAUDE.md` only points here; do not put rules there.
 
 ## Role
 
 Live playground for SpeechRelay: browser mic capture over a WebSocket into a live per-speaker transcript, on its own origin `play.speechrelay.online`, registration-gated. Never holds a real API key — only a short-lived, playground-scoped, credit-capped token.
 
+## What this is
+
+The **live playground** for SpeechRelay (issue
+[#33](https://github.com/adnan-azmat/speechrelay/issues/33), SR-042): browser
+mic capture → WebSocket → live per-speaker transcript. It exists because a
+screenshot cannot show multi-talker transcription. It is the demo that sells the
+product.
+
+It is a separate Next.js app on its **own origin**, `play.speechrelay.online`,
+deployed by Vercel (project `speechrelay-play`), which auto-deploys on push to
+`main`. It is **registration-gated**: the measured ceiling is four concurrent
+two-speaker sessions on one worker host (`dicon_serve/docs/AZURE_VALIDATION.md`
+§§24–26), and the owner starts and stops that host by hand, so it is usually at
+capacity 0. Do not write copy, docs or comments that imply the service is always
+available.
+
 ## Tracking — one queue only
 
-All work status lives in the central issue queue:
-https://github.com/adnan-azmat/speechrelay/issues
+All work status lives in the central issue queue,
+<https://github.com/adnan-azmat/speechrelay/issues>, which belongs to the core
+repository. This repository's issues carry the `repo:speechrelay-play` label:
+`gh issue list -R adnan-azmat/speechrelay --label repo:speechrelay-play`.
 
-This sibling repo has **no issue tracker of its own**. Do not create issues,
-issue forms, backlogs or trackers here; file and amend everything centrally.
+This sibling repository has **no issue tracker of its own**. Do not create
+issues, issue forms, backlogs or trackers here; file and amend everything
+centrally.
 
 ## Toolchain
 
 - Node `24.3.0` (pinned by `.nvmrc`), package manager `pnpm@10.15.0`
   (pinned by `packageManager` in `package.json`), exact versions declared in
   `.speechrelay/manifest.json`.
-- Next.js 16 App Router, TypeScript 5.9, Vitest 3.2, ESLint 9, Prettier 3.6.
+- Next.js 16 App Router, React 19.1.1, TypeScript 5.9 (strict), Vitest 3.2,
+  Playwright 1.61.1, ESLint 9, Prettier 3.6. **Every dependency pinned
+  exactly** — no `^`, no `~`. Versions match the other SpeechRelay front ends
+  deliberately.
 - The fast tier is deterministic and offline: no network, no real servers, no
   skips. A missing prerequisite is a failure, not a skip.
 
 ## Checks
 
-| command             | proves                                         |
-| ------------------- | ---------------------------------------------- |
-| `pnpm format:check` | Prettier formatting (gate only, never rewrite) |
-| `pnpm lint`         | ESLint over `src`, `tests`, config             |
-| `pnpm typecheck`    | `tsc --noEmit`                                 |
-| `pnpm test`         | Vitest fast tier                               |
-| `pnpm build`        | production build                               |
+| command             | proves                                                            |
+| ------------------- | ----------------------------------------------------------------- |
+| `pnpm format:check` | Prettier formatting, Markdown included (gate only, never rewrite) |
+| `pnpm lint`         | ESLint over `src`, `tests`, config                                |
+| `pnpm typecheck`    | `tsc --noEmit`                                                    |
+| `pnpm test`         | Vitest fast tier                                                  |
+| `pnpm build`        | production build                                                  |
+| `pnpm test:e2e`     | Playwright browser journeys in Chromium (a separate CI job)       |
+| `pnpm doctor`       | read-only readiness report (`scripts/session-doctor.mjs`)         |
+| `pnpm text-hygiene` | changed-file gate for a missing final newline; never rewrites     |
 
-Foundation gates added by Phase 1 (N02/N03):
-
-- `node scripts/session-doctor.mjs` — read-only doctor. Anything it cannot
-  verify reports **unknown or stale, never success**. Run it at session start.
-- `node scripts/check-text-hygiene.mjs` — changed-file gate that fails on a
-  missing final newline. It never reformats anything; vendored, generated and
-  binary paths are excluded (`--print-excludes` lists them).
-- `.speechrelay/manifest.json` — the strict manifest (role, default branch
-  `main`, exact toolchain, check commands, central queue URL, env-var names
-  only). The doctor validates it against the repo; drift fails the doctor.
-- Check evidence is recorded per SHA in `.speechrelay/state/evidence/<sha>.json`
-  (schema 1: `sha`, `checks` all `"pass"`). The doctor only reports evidence
-  that matches the checked-out SHA; anything else is stale. Evidence and
-  session state live under `.speechrelay/state/`, which is gitignored. The
-  opt-in producer is `node scripts/session-doctor.mjs --write-evidence`; it
-  refuses a dirty tree and writes gitignored, per-checkout local evidence only
-  — never shared state.
-
-## Working model — required, not guidance
-
-Future sessions run with **Claude Code (Opus) as orchestrator**, delegating
-implementation to CLI models in isolated git worktrees. The following are
-measured operational facts from prior sessions, not preferences.
-
-### Roles
-
-The orchestrator **investigates, judges evidence, decides, reviews, verifies,
-commits and integrates**. It does not type implementation. Lanes type.
-
-### The three delegate models, and how to route work
-
-All three are capable. Route by **task shape — blast radius and how much
-judgement about this repo's invariants is required** — not by a quality
-ranking.
-
-| model                         | invocation                                                                                                   | route here                                                                                      |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| **codex `gpt-5.6-terra`**     | `codex exec -m gpt-5.6-terra --sandbox workspace-write --skip-git-repo-check -C <worktree> "$(cat spec.md)"` | multi-file implementation, security-sensitive files, anything where a wrong answer is expensive |
-| **opencode `qwen3.8-max`**    | `opencode run -m opencode-go/qwen3.8-max --variant medium "$(cat spec.md)"`                                  | same tier as terra; use to parallelize hard work across lanes                                   |
-| **opencode `muse-spark-1.3`** | `opencode run -m opencode/muse-spark-1.3-contributor-free --variant high "$(cat spec.md)"`                   | bounded single-file edits, applying exact text already decided, docs, config, boilerplate       |
-
-**The prefixes are not interchangeable**: qwen is `opencode-go/`, muse-spark
-is `opencode/`. Stagger opencode launches. `deepseek-v4-flash` and
-`ox-alpha-free` are retired.
-
-Evidence from 2026-09-05: eight lanes, seven on terra and one on muse-spark,
-all landed. The muse-spark lane produced an exact 53-line documentation
-insertion with zero unintended deletions. Route to it with a precise spec and
-it performs.
-
-### Running lanes
+`pnpm test:e2e` verifies UI and state-machine behaviour against a scripted fake
+WebSocket (`e2e/fixtures.ts`), not live worker connectivity: no real worker,
+token or inference is contacted, and `contracts/v1/` pins fixtures without
+proving a live connection either.
 
 ```bash
-R=/home3/adnan/repos/SpeechRelay; SP=<scratchpad>
-git -C $R/speechrelay-play worktree add -b laneN/topic $R/wt-lN <base>
-nohup timeout 21600 codex exec -m gpt-5.6-terra --sandbox workspace-write \
-  --skip-git-repo-check -C "$R/wt-lN" "$(cat $SP/specN.md)" > $SP/lN.log 2>&1 < /dev/null &
+export PATH="$HOME/.local/bin:$PATH"
+pnpm install --frozen-lockfile
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-- Run **three to six lanes at once** whenever work is independent. Lanes own
-  **disjoint file sets** — two agents in one file corrupts it. Work happens in
-  **isolated git worktrees** (`wt-lN` above), never in the main checkout.
-- `--sandbox danger-full-access` is blocked. `nohup codex exec` needs
-  `< /dev/null` or it exits immediately.
-- **Lanes have no outbound network and cannot bind a local socket.** The
-  orchestrator has neither restriction and must run every network- and
-  socket-level verification itself.
-- Lanes routinely cannot finish the full check tier inside their foreground
-  limit. **That is not a pass.** The orchestrator re-runs it.
-- **Lanes hand back a working tree and never commit.** `git merge laneN/topic`
-  reports "Already up to date" — expected, not a failure. Copy files into the
-  main checkout, re-verify there, commit there. One agent commits at a time.
-- **Never `git checkout <file>` inside a running lane's worktree** — it
-  silently discards that lane's uncommitted work. Copy the file aside and
-  `cp` it back.
-- **Kill only on stall**: static log AND clean `git status` AND no CPU. Never
-  on elapsed time. Always check exit status — `124` (or `143` through a pipe)
-  means the run produced nothing and looks like success if you only read the
-  tail.
-- Foreground `sleep` is blocked in the Claude Code harness; wait with a
-  backgrounded `timeout N bash -c 'while pgrep -f ...; do sleep 20; done'`.
-  **Never `pkill -f`** — it has matched and killed the orchestrator's own
-  shell, silently skipping the commit that followed.
+CI runs exactly that on every push, plus text hygiene on changed files and the
+Chromium e2e job; Firefox and WebKit run only on manual dispatch and releases.
+It must be green on every commit.
 
-### Writing a spec that decides
+The local build goes through Next's **WASM SWC fallback** (this login node's
+glibc is older than 2.29). That is environmental. **Never quote a local build as
+proof of the CI path.**
 
-1. Decided values, not options — say which alternatives were rejected and why.
-2. **Owned file paths**, plus "touch nothing else".
-3. **What must NOT change, and why.**
-4. **EDIT vs REWRITE**, explicitly.
-5. Verification commands with baselines the orchestrator measured itself.
-6. **Prove each new check FAILS against broken input** — a test that passes on
-   a broken implementation is worse than no test, and a check that _hangs_
-   instead of failing is a defect in the check.
-7. **Do not commit. Never `git add -A`** — an untracked `.env` holds live
-   credentials.
-8. When several lanes need the same numbers, write one fact sheet and append it
-   to every spec.
+- The doctor reports anything it cannot verify as **unknown or stale, never
+  success**. Run it at session start.
+- `node scripts/check-text-hygiene.mjs` excludes vendored, generated and binary
+  paths (`--print-excludes` lists them).
+- `.speechrelay/manifest.json` is the strict manifest (role, default branch
+  `main`, exact toolchain, check commands, central queue URL, env-var names
+  only). The doctor validates it against the repository; drift fails the doctor.
+- Check evidence is recorded per SHA in `.speechrelay/state/evidence/<sha>.json`
+  (schema 1: `sha`, `checks`), gitignored from inside `.speechrelay/state/`. The
+  doctor reports only evidence that matches the checked-out SHA; anything else
+  is stale. The opt-in producer is `node scripts/session-doctor.mjs
+--write-evidence`; it refuses a dirty tree and writes per-checkout local
+  evidence only. The core repository uses a different layout on purpose; the
+  mapping is in `dicon_serve/docs/DELEGATION.md`.
 
-### Reviewing what comes back
+## Testing
 
-- **Read the final file, never the lane's summary of it.**
-- **Verify every `file:line` citation** — these models copy bad citations
-  through.
-- **Check `git diff --stat` line counts against what you expect.** A lane
-  silently deleted a trailing newline in two consecutive sessions; the count
-  mismatch is the cheap detector, and the hygiene gate above is the cheap
-  enforcement.
-- Re-run the full verification yourself before committing.
+`vitest`, `environment: "node"`. Keep the transcript-merge logic in a **pure
+module** (`src/lib/transcript.ts`) with no DOM and no React so it can be tested
+directly — that logic is the part with real failure modes, and it is worth more
+coverage than the markup.
 
-### Session start and end
+The fast tier must stay fast and deterministic: no sleeps, no network, no real
+`getUserMedia`. `e2e/README.md` records what each browser gate was proved
+against and what the suite does not cover.
 
-Start: run `node scripts/session-doctor.mjs`, read the central issue queue,
-pick a `status:ready` issue, say which one you are taking. End: update state,
-hand off through the issue and the state file (`.speechrelay/state/`) —
-**not** through a hand-written prose prompt.
+## The security model — the reason this repository is separate
 
-## Hard limits in this repo
+**A real API key must never reach this page.** The dashboard
+(`speechrelay-control`, served at `app.speechrelay.online`) holds the Auth.js
+session in a **host-only** cookie. A `.speechrelay.online`-scoped cookie is
+**forbidden** — it would be sent to every subdomain, `docs` and `status`
+included.
 
-- No runtime app code, migrations, content or styling changes from foundation
-  work; the doctor, hygiene gate, their tests, and these agent documents are
-  the only files Phase 1 touches here.
-- Never change a lockfile to add the scripts above — they are dependency-free
-  Node builtins.
-- No cloud mutations, nothing that costs money. Never invent a measurement, a
-  benchmark, a cost, or an issue number.
+When a signed-in user opens the playground, `app` mints a **short-lived,
+playground-scoped, credit-capped** token, and this app holds only that. An XSS
+here therefore yields a token that expires in minutes and cannot be replayed
+against the full API surface — not the dashboard session, and not a durable API
+key.
 
-<!-- BEGIN:nextjs-agent-rules -->
+Rules that follow, and that a review will check:
 
-# This is NOT the Next.js you know
+- **Never persist the token.** Not `localStorage`, not `sessionStorage`, not a
+  cookie, not a URL, not a query parameter. It lives in memory for the life of
+  the tab and nowhere else.
+- **Never log the token**, and never include it in an error message, an
+  analytics payload, or a thrown `Error` string.
+- The token is fetched from `app` at session start and used for exactly one
+  WebSocket connection.
+- No third-party scripts, fonts, analytics or beacons. Zero external network
+  calls beyond `app` and the worker.
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+## The content rule — this repository's version
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+Owner decision: **no unmeasured number is ever published.** Every SpeechRelay
+front-end repository enforces that with an executable test, and
+`tests/content-policy.test.tsx` is this one's. Do not weaken it to make copy
+pass — fix the copy.
 
-<!-- END:nextjs-agent-rules -->
+This repository has a twist the others do not. Issue #33 requires the playground
+to **convey the delay honestly rather than hiding it**: partials trail the
+speaker by roughly a couple of seconds, inherent to streaming diarization plus
+the `att_context [70, 13]` lookahead, and a demo that hides that is dishonest.
+
+The resolution, and it is not negotiable:
+
+- **Static copy carries no hardcoded seconds figure.** The frequently quoted
+  "~2.4 s" is an SLO _reference_ from a documented Xeon operating point, not a
+  measurement of this playground. The nearest real measurement is 2.06 s p99
+  partial lag — one MT session, one 4-core worker, 120 s of two-speaker audio,
+  `sr-mt-01` centralindia (`docs/AZURE_VALIDATION.md` §15 in `dicon_serve`) —
+  and that measured neither a browser client nor this page's network path.
+- **The delay is shown as a LIVE figure the page measures itself**, from the
+  session actually running, derived from `audio_end_s` on `transcript.partial`
+  against the client's own audio clock. Label it as what it is: observed in this
+  session, in this browser.
+- Static copy may describe the delay **qualitatively** ("words settle a moment
+  behind the speaker"), never numerically.
+
+## The protocol — get this right, it is easy to get subtly wrong
+
+The worker's contract is `docs/API.md` in `dicon_serve`. The parts this app
+depends on:
+
+- Connect to `/v1/stream`, subprotocol `dicon.v1`. First message is
+  `session.create`. Wait for `session.accepted`, then `stream.start`.
+- Audio is **binary little-endian signed 16-bit mono PCM at 16 kHz**. Browsers
+  do not give you that natively — resample from the `AudioContext` rate.
+- `transcript.partial` is an **append-only delta, not the transcript so far**.
+  Hold `stable_prefix_words` committed words, append `appended`, and replace
+  `open_word` with the new one (`""` means none).
+- **If your committed word count does not equal `stable_prefix_words`, you
+  missed a partial** under backpressure. Render a gap and wait for
+  `transcript.final`, which always carries that speaker's complete text and is
+  never dropped. Do not try to reconstruct it yourself.
+- Final text never revises. There is exactly one terminal event.
+- A `401` on the upgrade is an auth failure. So is a `403` from an older build.
+- `drain.notice` then close code **1001 `server draining`** means the fleet is
+  rolling — say so, distinctly from a network drop (1006).
+
+Sortformer has exactly **4 speaker slots**. Never render, imply or offer a
+fifth. The playground itself sends at most two speakers.
+
+`contracts/v1/` is a pinned copy of the core repository's contract fixture,
+checked by `tests/contracts.test.ts` with no sibling checkout. Update it only by
+copying the supplier's files and checking with `cmp`; never regenerate or
+reformat it here (`.prettierignore` excludes it on purpose).
+
+## Repo layout
+
+| path                 | what lives there                                                        |
+| -------------------- | ----------------------------------------------------------------------- |
+| `src/app/`           | the page and `playground.tsx`, the client component that runs sessions  |
+| `src/lib/`           | audio conversion, the session, transcript merging, messages, config     |
+| `src/design/`        | the shared design system, vendored byte-for-byte across five front ends |
+| `contracts/v1/`      | the pinned cross-repository contract fixture                            |
+| `tests/`             | Vitest fast tier                                                        |
+| `e2e/`               | Playwright browser journeys against a fake WebSocket                    |
+| `.github/workflows/` | CI                                                                      |
+
+## How to work here
+
+- **Measure, don't assume.** Never invent completed work in a doc. If something
+  was not measured, say so. Never invent a benchmark, a cost, or an issue
+  number.
+- Smallest complete change that meets the stated criteria. No drive-by
+  refactors.
+- **Commit at meaningful boundaries.** A finished ticket, a reviewed lane, a
+  defect fixed with its regression test — anything coherent enough to describe
+  in one line and worth finding again in the history. Run the verification first
+  and quote its real numbers in the message. Never commit broken or
+  half-finished work, and never batch unrelated changes into one commit.
+- **Never `git add -A`** — a live Cloudflare token sits in an untracked `.env`
+  elsewhere in this tree. Stage explicit paths.
+- Never change a lockfile to add the doctor or hygiene scripts; they are
+  dependency-free Node builtins. No cloud mutations, nothing that costs money.
+
+**Session start and end.** Start: run `pnpm doctor`, read the central issue
+queue, pick a `status:ready` issue, say which one you are taking. End: update the
+issue and, when the issue needs one, the check receipt — **not** a hand-written
+prose prompt.
+
+## Delegating to other CLI models
+
+The orchestrator investigates, decides, reviews, verifies and commits; delegated
+lanes type in isolated worktrees and never commit. Routing, launch commands and
+lane rules for all six repositories live in one file in the core repository:
+`../dicon_serve/docs/DELEGATION.md` from a standard checkout, or
+<https://github.com/adnan-azmat/speechrelay/blob/main/docs/DELEGATION.md>. If
+you cannot read it, do not guess model names or flags, and do not launch lanes;
+the rules in this file still apply.
+
+## Claude Code
+
+Claude Code also reads `.claude/agents/` (`reviewer`, `security-reviewer`; both
+read-only).
 
 ## Writing: plain English, and comments that earn their place
 
@@ -183,3 +246,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   valuable text in this project and several actively prevent regressions.
 - Prefer reuse and small modules over repetition. Do not add a second way to do
   something that already has one.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

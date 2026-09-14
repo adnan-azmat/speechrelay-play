@@ -70,7 +70,7 @@ privacy, and the supply chain.
 
 ## Authoritative files
 
-`CLAUDE.md` (the security model) · `src/app/playground.tsx` and
+`AGENTS.md` (the security model) · `src/app/playground.tsx` and
 `src/lib/session.ts` for how the token is fetched and used · `src/lib/config.ts`
 for the only configured origins · `.github/workflows/ci.yml` for what CI may do ·
 `package.json` and `pnpm-lock.yaml` for the supply chain.

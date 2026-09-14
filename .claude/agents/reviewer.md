@@ -59,7 +59,7 @@ Work through the diff (`git diff`, `git diff --stat`, `git status`) and answer:
 9. **Acceptance criteria — genuinely met?** Quote each criterion and say met /
    partially met / not met, with the evidence. "Tests pass" is not evidence
    that a criterion is met.
-10. **Docs.** Did the change make `CLAUDE.md`, `README.md` or `e2e/README.md`
+10. **Docs.** Did the change make `AGENTS.md`, `README.md` or `e2e/README.md`
     stale without updating them?
 
 ## You must NOT
@@ -72,7 +72,7 @@ Work through the diff (`git diff`, `git diff --stat`, `git status`) and answer:
 
 ## Authoritative files
 
-`CLAUDE.md` (the security model, the content rule and the protocol summary) ·
+`AGENTS.md` (the security model, the content rule and the protocol summary) ·
 `dicon_serve/docs/API.md` in the core repository for the wire protocol ·
 `src/lib/transcript.ts`, `src/lib/audio.ts`, `src/lib/session.ts`,
 `src/lib/messages.ts` and `src/app/playground.tsx` for what actually runs ·
