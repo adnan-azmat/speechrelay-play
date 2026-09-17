@@ -7,6 +7,24 @@ export const AT_CAPACITY_TITLE = "All sessions are busy";
 export const AT_CAPACITY_DETAIL =
   "All sessions are busy right now. Please try again in a few minutes.";
 
+export const SIGN_IN_TITLE = "Sign in to try the playground";
+export const SIGN_IN_DETAIL =
+  "The playground is free, and it needs a SpeechRelay account. Sign in with Google or GitHub, and you will come back here ready to start.";
+export const SIGN_IN_ACTION = "Sign in with Google or GitHub";
+
+export const HOW_IT_WORKS_STEPS = [
+  "Sign in with Google or GitHub. The playground is free, and each account has a limited amount of free use.",
+  "Press Start microphone and allow your browser to use your microphone.",
+  "Talk, alone or with one other person. The transcript appears as you speak, separated by speaker.",
+  "Press Finish session for the final transcript, then copy or download it.",
+];
+// Keep in step with the published privacy policy: when session storage ships
+// (#99), this sentence changes in the same release as the legal copy.
+export const HOW_IT_WORKS_AUDIO =
+  "Your audio is sent to SpeechRelay to transcribe it during the session. Session storage is not yet available, and today no audio or transcript is stored, so keep a copy of anything you need.";
+export const AVAILABILITY_NOTE =
+  "The playground has limited availability, so a session may be refused.";
+
 export function grantLimitMessage(): string {
   return "You have used all of today's playground sessions. Please try again tomorrow.";
 }
@@ -85,9 +103,8 @@ export function tokenFailure(
   if (status === 401)
     return {
       kind: "auth",
-      title: "Sign in to try the playground",
-      detail:
-        "A dashboard session is required before a temporary playground token can be requested.",
+      title: SIGN_IN_TITLE,
+      detail: SIGN_IN_DETAIL,
       retryable: false,
       signIn: true,
     };

@@ -32,17 +32,15 @@ test("does not turn a spent allowance into a sign-in or retry loop", async ({
   assertNoUnexpectedApiRequests();
 });
 
-test("offers dashboard sign-in for an unauthorized token request", async ({
-  page,
-}) => {
+test("offers sign-in for an unauthorized token request", async ({ page }) => {
   const assertNoUnexpectedApiRequests = await openPlayground(page, {
     status: 401,
     body: { error: { code: "unauthorized" } },
   });
   await page.getByRole("button", { name: "Start microphone" }).click();
   await expect(
-    page.getByRole("link", { name: "Go to dashboard" }),
-  ).toBeVisible();
+    page.getByRole("link", { name: "Sign in with Google or GitHub" }),
+  ).toHaveAttribute("href", "https://playground.example.test/playground");
   assertNoUnexpectedApiRequests();
 });
 

@@ -1,6 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 type TokenResponse = { status?: number; body?: object };
+export const SIGNED_IN = { signed_in: true, name: "Ada", provider: "github" };
+export const SIGNED_OUT = { signed_in: false };
 const workerOrigin = "wss://worker.example.test";
 
 declare global {
@@ -16,6 +18,7 @@ declare global {
     __setBufferedAmount: (index: number, value: number) => void;
     __closeSocketAt: (index: number, code: number) => void;
     __playwrightTracks: MediaStreamTrack[];
+    __getUserMediaCalls: number;
   }
 }
 
@@ -71,6 +74,7 @@ export async function installFakeSocket(page: Page) {
 
     window.__playwrightSockets = [];
     window.__playwrightTracks = [];
+    window.__getUserMediaCalls = 0;
     window.__driveSocket = (event) => {
       const socket = window.__playwrightSockets.find((candidate) =>
         candidate.url.startsWith(workerOrigin),
@@ -108,6 +112,7 @@ export async function installFakeSocket(page: Page) {
       navigator.mediaDevices,
     );
     navigator.mediaDevices.getUserMedia = async (constraints) => {
+      window.__getUserMediaCalls += 1;
       const stream = await getUserMedia(constraints);
       window.__playwrightTracks.push(...stream.getTracks());
       return stream;
@@ -123,7 +128,15 @@ export async function denyMicrophone(page: Page) {
   });
 }
 
-export async function stubApi(page: Page, token: TokenResponse = {}) {
+/**
+ * `accounts` are the successive answers of the account check; the last one
+ * repeats, so a single entry answers every call.
+ */
+export async function stubApi(
+  page: Page,
+  token: TokenResponse = {},
+  accounts: object[] = [SIGNED_IN],
+) {
   const unexpectedApiRequests: string[] = [];
   await page.route("**/api/**", (route) => {
     unexpectedApiRequests.push(route.request().url());
@@ -134,6 +147,16 @@ export async function stubApi(page: Page, token: TokenResponse = {}) {
       status: 200,
       contentType: "application/json",
       body: '{"fleet":"up"}',
+    }),
+  );
+  let accountCalls = 0;
+  await page.route("**/api/playground/account", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        accounts[Math.min(accountCalls++, accounts.length - 1)],
+      ),
     }),
   );
   await page.route("**/api/playground/attempts", (route) =>

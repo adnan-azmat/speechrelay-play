@@ -52,6 +52,18 @@ describe("content policy", () => {
   });
 });
 
+describe("before any button press", () => {
+  // #129: a visitor must learn that sign-in is needed before the page can ask
+  // for the microphone, so the server-rendered page itself must say it.
+  it("states the sign-in requirement and its providers", () => {
+    const text = textOf(pageHtml);
+    expect(text).toContain("Sign in with Google or GitHub");
+    expect(text.indexOf("Sign in with Google or GitHub")).toBeLessThan(
+      text.indexOf("Start microphone"),
+    );
+  });
+});
+
 describe("fleet state copy", () => {
   it("uses the owner-approved fleet-down and capacity detail", () => {
     expect(AT_CAPACITY_DETAIL).toBe(

@@ -1,15 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  accountLabel,
+  fetchAccount,
+  signInUrl,
+  signOutUrl,
+  type Account,
+} from "@/lib/account";
 import { PcmResampler } from "@/lib/audio";
 import { config, isConfigured } from "@/lib/config";
 import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
 import {
   AT_CAPACITY_DETAIL,
   AT_CAPACITY_TITLE,
+  AVAILABILITY_NOTE,
   FLEET_DOWN_COUNTED,
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
+  HOW_IT_WORKS_AUDIO,
+  HOW_IT_WORKS_STEPS,
+  SIGN_IN_ACTION,
+  SIGN_IN_DETAIL,
+  SIGN_IN_TITLE,
   closeOutcome,
   quotaWarningMessage,
   terminalMessage,
@@ -85,6 +98,7 @@ export default function Playground() {
   const terminalRef = useRef(false);
   const refusedRef = useRef(false);
   const retryCountRef = useRef(0);
+  const [account, setAccount] = useState<Account>({ status: "checking" });
 
   const cleanupAudio = () => {
     sourceRef.current?.disconnect();
@@ -127,6 +141,9 @@ export default function Playground() {
     if (!isConfigured()) return;
     const appOrigin = config.appOrigin!;
     let mounted = true;
+    void fetchAccount(appOrigin).then((nextAccount) => {
+      if (mounted) setAccount(nextAccount);
+    });
     const checkFleet = async () => {
       const nextFleetState = await fetchFleetStatus(appOrigin);
       if (!mounted) return;
@@ -237,11 +254,22 @@ export default function Playground() {
     setPhase("connecting");
     setMessage("");
     setTokenFailureState(null);
-    const nextFleetState = await fetchFleetStatus(appOrigin);
+    // Ask again rather than trusting the check made on load: the visitor may
+    // have signed out in another tab, and the microphone prompt must not come
+    // before they are told to sign in (#129).
+    const [nextFleetState, nextAccount] = await Promise.all([
+      fetchFleetStatus(appOrigin),
+      fetchAccount(appOrigin),
+    ]);
     if (generation !== generationRef.current) return;
     setFleetState(nextFleetState);
+    setAccount(nextAccount);
     if (nextFleetState === "down") {
       await showFleetDown(generation);
+      return;
+    }
+    if (nextAccount.status === "signed out") {
+      setPhase("sign in");
       return;
     }
     setPhase("requesting mic");
@@ -308,6 +336,7 @@ export default function Playground() {
         }
         const failure = tokenFailure(response.status, code);
         cleanupAudio();
+        if (failure?.kind === "auth") setAccount({ status: "signed out" });
         if (failure) {
           setTokenFailureState(failure);
           setPhase(failure.signIn ? "sign in" : "error");
@@ -455,6 +484,7 @@ export default function Playground() {
           Use your microphone to explore multi-talker transcription. Words
           settle a moment behind the speaker while the session separates voices.
         </p>
+        <HowItWorks />
         <SpeakerLimitNotice />
         {phase === "not configured" ? (
           <State
@@ -462,14 +492,25 @@ export default function Playground() {
             detail="This page needs its dashboard origin and worker connection before a session can start."
           />
         ) : null}
+        {phase !== "not configured" && phase !== "sign in" ? (
+          <AccountStatus account={account} />
+        ) : null}
         {phase === "sign in" ? (
           <State
-            title={tokenFailureState?.title ?? "Sign in to try the playground"}
-            detail={
-              tokenFailureState?.detail ??
-              "A dashboard session is required before a temporary playground token can be requested."
+            title={tokenFailureState?.title ?? SIGN_IN_TITLE}
+            detail={tokenFailureState?.detail ?? SIGN_IN_DETAIL}
+            link={
+              !config.appOrigin || tokenFailureState?.signIn === false
+                ? undefined
+                : // A signed-in account without a linked provider would bounce
+                  // straight back here, so it goes to the dashboard instead.
+                  tokenFailureState?.kind === "unverified"
+                  ? { href: config.appOrigin, label: "Go to dashboard" }
+                  : {
+                      href: signInUrl(config.appOrigin),
+                      label: SIGN_IN_ACTION,
+                    }
             }
-            link={tokenFailureState?.signIn ?? true}
             action={
               tokenFailureState?.retryable &&
               tokenAttemptCount < MAX_TOKEN_ATTEMPTS
@@ -539,13 +580,15 @@ export default function Playground() {
         ).includes(phase) ? (
           <>
             <div className={styles.controls}>
-              <button
-                type="button"
-                onClick={beginCapture}
-                disabled={phase !== "idle"}
-              >
-                {phase === "idle" ? "Start microphone" : phase}
-              </button>
+              {phase === "idle" && account.status === "signed out" ? null : (
+                <button
+                  type="button"
+                  onClick={beginCapture}
+                  disabled={phase !== "idle"}
+                >
+                  {phase === "idle" ? "Start microphone" : phase}
+                </button>
+              )}
               {phase === "streaming" || phase === "finishing" ? (
                 <button
                   type="button"
@@ -613,6 +656,57 @@ export default function Playground() {
   );
 }
 
+export function HowItWorks() {
+  return (
+    <section className={styles.howItWorks} aria-labelledby="how-it-works-title">
+      <h2 id="how-it-works-title">How it works</h2>
+      <ol>
+        {HOW_IT_WORKS_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <p>{HOW_IT_WORKS_AUDIO}</p>
+      <p>{AVAILABILITY_NOTE}</p>
+    </section>
+  );
+}
+
+function AccountStatus({ account }: { account: Account }) {
+  const appOrigin = config.appOrigin;
+  if (!appOrigin) return null;
+  return (
+    <section className={styles.account} aria-label="Account">
+      {account.status === "checking" ? (
+        <p>Checking whether you are signed in.</p>
+      ) : null}
+      {account.status === "signed in" ? (
+        <>
+          <p>{accountLabel(account)}</p>
+          <p className={styles.accountLinks}>
+            <a href={`${appOrigin}/dashboard`}>Your dashboard</a>
+            <a
+              className={styles.linkButton}
+              href={signOutUrl(appOrigin, window.location.origin)}
+            >
+              Sign out
+            </a>
+          </p>
+        </>
+      ) : null}
+      {account.status === "signed out" || account.status === "unknown" ? (
+        <>
+          <p>
+            {account.status === "signed out"
+              ? "You are not signed in. A free account is needed to start a session."
+              : "We could not check whether you are signed in."}
+          </p>
+          <a href={signInUrl(appOrigin)}>{SIGN_IN_ACTION}</a>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 export function SpeakerLimitNotice() {
   return (
     <section className={styles.status} aria-labelledby="speaker-limit-title">
@@ -636,7 +730,7 @@ function State({
   title,
   detail,
   action,
-  link = false,
+  link,
   followup,
   waitlist = false,
   actionLabel = "Try again",
@@ -644,7 +738,7 @@ function State({
   title: string;
   detail: string;
   action?: () => void;
-  link?: boolean;
+  link?: { href: string; label: string };
   followup?: string;
   waitlist?: boolean;
   actionLabel?: string;
@@ -654,9 +748,7 @@ function State({
       <h2>{title}</h2>
       <p>{detail}</p>
       {followup ? <p>{followup}</p> : null}
-      {link && config.appOrigin ? (
-        <a href={config.appOrigin}>Go to dashboard</a>
-      ) : null}
+      {link ? <a href={link.href}>{link.label}</a> : null}
       {waitlist && config.apiWaitlistUrl ? (
         <p>
           <a href={config.apiWaitlistUrl}>Join the API waitlist</a>

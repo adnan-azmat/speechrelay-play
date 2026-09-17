@@ -136,10 +136,10 @@ async function startSession() {
   return sessions.at(-1)?.handlers;
 }
 
+// A zero-delay timer runs after every pending microtask, so this does not
+// depend on how many awaits a handler happens to contain.
 async function settle() {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 beforeEach(() => {
@@ -246,7 +246,7 @@ describe("playground recovery", () => {
     ).toBeUndefined();
   });
 
-  it("offers sign-in for a 401", async () => {
+  it("offers sign-in, with a return to the playground, for a 401", async () => {
     vi.stubGlobal("fetch", async () => ({
       ok: false,
       status: 401,
@@ -257,7 +257,8 @@ describe("playground recovery", () => {
     expect(
       find(
         render(),
-        (element) => element.props?.href === "https://dashboard.example.test",
+        (element) =>
+          element.props?.href === "https://dashboard.example.test/playground",
       ),
     ).toBeDefined();
   });

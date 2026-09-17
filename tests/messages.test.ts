@@ -193,7 +193,7 @@ describe("tokenFailure", () => {
       kind: "auth",
       title: "Sign in to try the playground",
       detail:
-        "A dashboard session is required before a temporary playground token can be requested.",
+        "The playground is free, and it needs a SpeechRelay account. Sign in with Google or GitHub, and you will come back here ready to start.",
       retryable: false,
       signIn: true,
     });

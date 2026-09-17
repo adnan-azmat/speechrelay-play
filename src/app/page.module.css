@@ -117,3 +117,24 @@
 .state a {
   margin-top: 0.5rem;
 }
+
+.howItWorks {
+  color: #bdc9df;
+  line-height: 1.6;
+}
+
+.howItWorks ol {
+  padding-left: 1.25rem;
+}
+
+.account {
+  margin-top: 1.5rem;
+  color: #bdc9df;
+}
+
+.accountLinks {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+}

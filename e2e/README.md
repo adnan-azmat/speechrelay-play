@@ -19,6 +19,11 @@ says so at the end` — because completion must report a positive dropped
   `reconnect.spec.ts` — `starts a clean second session and ignores the old
 socket` — because the old socket must read `closed` with its handlers detached.
   Measured 2026-09-07: 1 failed, 12 passed.
+- **Removing the account check before the microphone** in `beginCapture` fails
+  `account.spec.ts` — `a visitor who signed out after the page loaded is
+stopped before the microphone` — because the sign-in state never appears.
+  Measured 2026-09-17: 1 failed, 2 passed. The account route itself is stubbed
+  here; its real behaviour is tested in `speechrelay-control`.
 
 Both mutations were typechecked clean before running, so each one really
 compiled. Note what the second gate does and does not prove: because `reset()`
