@@ -248,7 +248,7 @@ the rules in this file still apply.
 ## Claude Code
 
 Claude Code also reads `.claude/agents/` (`reviewer`, `security-reviewer`; both
-read-only).
+read-only) and `.claude/settings.json` (tool allow and deny lists).
 
 ## Writing: plain English, and comments that earn their place
 
