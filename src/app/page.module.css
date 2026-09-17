@@ -45,10 +45,16 @@
   padding-inline: 0.3rem;
 }
 
+.speakerLimit,
 .status,
 .delay {
   color: #9eb0d1;
   font-size: 0.9rem;
+}
+
+/* The status line stays mounted as a live region; take no space while empty. */
+.status:empty {
+  margin: 0;
 }
 
 .lanes {

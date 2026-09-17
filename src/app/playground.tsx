@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   accountLabel,
   fetchAccount,
@@ -111,6 +111,10 @@ export default function Playground() {
   const refusedRef = useRef(false);
   const retryCountRef = useRef(0);
   const [account, setAccount] = useState<Account>({ status: "checking" });
+  const previousPhaseRef = useRef(phase);
+  const interactedRef = useRef(false);
+  const stateHeadingRef = useRef<HTMLHeadingElement>(null);
+  const startButtonRef = useRef<HTMLButtonElement>(null);
 
   const cleanupAudio = () => {
     sourceRef.current?.disconnect();
@@ -173,6 +177,20 @@ export default function Playground() {
       mounted = false;
     };
   }, []);
+
+  // A phase change removes or disables the control the visitor just used, which
+  // drops keyboard focus to the page. Once they have acted, move it to what the
+  // phase shows: a result card's heading (so a screen reader reads why the
+  // session stopped), otherwise the Start button. Not before they have acted,
+  // so a fleet-down result found on load does not pull focus.
+  useEffect(() => {
+    if (previousPhaseRef.current === phase) return;
+    previousPhaseRef.current = phase;
+    if (!interactedRef.current) return;
+    const focused = document.activeElement as HTMLButtonElement | null;
+    if (focused && focused !== document.body && !focused.disabled) return;
+    (stateHeadingRef.current ?? startButtonRef.current)?.focus();
+  }, [phase]);
 
   const handleEvent = (event: SessionEvent) => {
     if (event.type === "session.accepted") {
@@ -261,6 +279,7 @@ export default function Playground() {
 
   const beginCapture = async () => {
     if (!isConfigured()) return;
+    interactedRef.current = true;
     generationRef.current += 1;
     const generation = generationRef.current;
     const appOrigin = config.appOrigin!;
@@ -425,6 +444,7 @@ export default function Playground() {
     setMessage("Session stopped.");
   };
   const reset = (preserveAttemptCount = false) => {
+    interactedRef.current = true;
     generationRef.current += 1;
     const generation = generationRef.current;
     sessionRef.current?.dispose();
@@ -492,8 +512,19 @@ export default function Playground() {
     URL.revokeObjectURL(url);
   };
 
+  const active = (
+    [
+      "idle",
+      "requesting mic",
+      "connecting",
+      "streaming",
+      "finishing",
+    ] as Phase[]
+  ).includes(phase);
+
+  // The layout already renders the page's one <main> (#119).
   return (
-    <main className={styles.main}>
+    <div className={styles.main}>
       <section className={styles.card}>
         <p className={styles.eyebrow}>SpeechRelay / playground</p>
         <h1>Hear the conversation take shape.</h1>
@@ -505,6 +536,7 @@ export default function Playground() {
         <SpeakerLimitNotice />
         {phase === "not configured" ? (
           <State
+            headingRef={stateHeadingRef}
             title="Playground not configured"
             detail="This page needs its dashboard origin and worker connection before a session can start."
           />
@@ -514,6 +546,7 @@ export default function Playground() {
         ) : null}
         {phase === "sign in" ? (
           <State
+            headingRef={stateHeadingRef}
             title={tokenFailureState?.title ?? SIGN_IN_TITLE}
             detail={tokenFailureState?.detail ?? SIGN_IN_DETAIL}
             link={
@@ -544,6 +577,7 @@ export default function Playground() {
         ) : null}
         {phase === "fleet down" ? (
           <State
+            headingRef={stateHeadingRef}
             title={FLEET_DOWN_TITLE}
             detail={FLEET_DOWN_DETAIL}
             followup={
@@ -561,6 +595,7 @@ export default function Playground() {
         ) : null}
         {phase === "at capacity" ? (
           <State
+            headingRef={stateHeadingRef}
             title={AT_CAPACITY_TITLE}
             detail={AT_CAPACITY_DETAIL}
             followup={
@@ -575,6 +610,7 @@ export default function Playground() {
         ) : null}
         {phase === "error" ? (
           <State
+            headingRef={stateHeadingRef}
             title={tokenFailureState?.title ?? "Unable to continue"}
             detail={tokenFailureState?.detail ?? message}
             action={
@@ -595,57 +631,60 @@ export default function Playground() {
         ) : null}
         {phase === "done" ? (
           <State
+            headingRef={stateHeadingRef}
             title="Session complete"
             detail={message}
             action={() => reset()}
             actionLabel={hasResults ? "Start over" : undefined}
           />
         ) : null}
-        {(
-          [
-            "idle",
-            "requesting mic",
-            "connecting",
-            "streaming",
-            "finishing",
-          ] as Phase[]
-        ).includes(phase) ? (
+        {active ? (
+          <div className={styles.controls}>
+            {phase === "idle" && account.status === "signed out" ? null : (
+              <button
+                ref={startButtonRef}
+                type="button"
+                onClick={beginCapture}
+                disabled={phase !== "idle"}
+                aria-describedby="playground-status"
+              >
+                Start microphone
+              </button>
+            )}
+            {phase === "streaming" || phase === "finishing" ? (
+              <button
+                type="button"
+                className={styles.quiet}
+                onClick={stop}
+                disabled={phase === "finishing"}
+              >
+                Finish session
+              </button>
+            ) : null}
+            {phase === "streaming" ? (
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={cancel}
+              >
+                Stop
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {/* Always mounted: a live region inserted together with its text is
+            often not announced. Result cards take focus instead, and
+            transcript lanes stay outside so words are never read out one by
+            one. */}
+        <p id="playground-status" role="status" className={styles.status}>
+          {!active
+            ? ""
+            : phase === "idle" && account.status === "signed out"
+              ? PHASE_STATUS.signedOut
+              : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
+        </p>
+        {active ? (
           <>
-            <div className={styles.controls}>
-              {phase === "idle" && account.status === "signed out" ? null : (
-                <button
-                  type="button"
-                  onClick={beginCapture}
-                  disabled={phase !== "idle"}
-                >
-                  Start microphone
-                </button>
-              )}
-              {phase === "streaming" || phase === "finishing" ? (
-                <button
-                  type="button"
-                  className={styles.quiet}
-                  onClick={stop}
-                  disabled={phase === "finishing"}
-                >
-                  Finish session
-                </button>
-              ) : null}
-              {phase === "streaming" ? (
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={cancel}
-                >
-                  Stop
-                </button>
-              ) : null}
-            </div>
-            <p className={styles.status}>
-              {phase === "idle" && account.status === "signed out"
-                ? PHASE_STATUS.signedOut
-                : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
-            </p>
             <p className={styles.delay}>
               {DELAY_LABEL}{" "}
               {lag === undefined ? DELAY_PENDING : `${lag.toFixed(1)} s`}
@@ -684,7 +723,7 @@ export default function Playground() {
           </div>
         ) : null}
       </section>
-    </main>
+    </div>
   );
 }
 
@@ -741,7 +780,10 @@ function AccountStatus({ account }: { account: Account }) {
 
 export function SpeakerLimitNotice() {
   return (
-    <section className={styles.status} aria-labelledby="speaker-limit-title">
+    <section
+      className={styles.speakerLimit}
+      aria-labelledby="speaker-limit-title"
+    >
       <h2 id="speaker-limit-title">Two-speaker playground</h2>
       <p>
         This playground handles up to 2 speakers per session. When more people
@@ -759,6 +801,7 @@ export function SpeakerLimitNotice() {
 }
 
 function State({
+  headingRef,
   title,
   detail,
   action,
@@ -767,6 +810,7 @@ function State({
   waitlist = false,
   actionLabel = "Try again",
 }: {
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   title: string;
   detail: string;
   action?: () => void;
@@ -777,7 +821,9 @@ function State({
 }) {
   return (
     <div className={styles.state}>
-      <h2>{title}</h2>
+      <h2 ref={headingRef} tabIndex={-1}>
+        {title}
+      </h2>
       <p>{detail}</p>
       {followup ? <p>{followup}</p> : null}
       {link ? <a href={link.href}>{link.label}</a> : null}
