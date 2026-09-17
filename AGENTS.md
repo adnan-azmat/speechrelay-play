@@ -91,7 +91,7 @@ proof of the CI path.**
   is stale. The opt-in producer is `node scripts/session-doctor.mjs
 --write-evidence`; it refuses a dirty tree and writes per-checkout local
   evidence only. The core repository uses a different layout on purpose; the
-  mapping is in `dicon_serve/docs/DELEGATION.md`.
+  mapping is in `docs/DELEGATION.md` in the workspace repository.
 
 ## Testing
 
@@ -228,18 +228,20 @@ node scripts/vendor-pin.mjs update --supplier ../speechrelay-www
 - Never change a lockfile to add the doctor or hygiene scripts; they are
   dependency-free Node builtins. No cloud mutations, nothing that costs money.
 
-**Session start and end.** Start: run `pnpm doctor`, read the central issue
-queue, pick a `status:ready` issue, say which one you are taking. End: update the
-issue and, when the issue needs one, the check receipt — **not** a hand-written
-prose prompt.
+**Session start and end.** Sessions run from the workspace folder and follow
+its session cycle: `../AGENTS.md` from a standard checkout, or
+<https://github.com/adnan-azmat/speechrelay-workspace/blob/main/AGENTS.md>.
+An agent given a single task in this repository without that cycle runs
+`pnpm doctor` first, and at the end updates the issue and, when the issue needs
+one, the check receipt.
 
 ## Delegating to other CLI models
 
 The orchestrator investigates, decides, reviews, verifies and commits; delegated
 lanes type in isolated worktrees and never commit. Routing, launch commands and
-lane rules for all six repositories live in one file in the core repository:
-`../dicon_serve/docs/DELEGATION.md` from a standard checkout, or
-<https://github.com/adnan-azmat/speechrelay/blob/main/docs/DELEGATION.md>. If
+lane rules for all six repositories live in one file in the workspace repository:
+`../docs/DELEGATION.md` from a standard checkout, or
+<https://github.com/adnan-azmat/speechrelay-workspace/blob/main/docs/DELEGATION.md>. If
 you cannot read it, do not guess model names or flags, and do not launch lanes;
 the rules in this file still apply.
 
@@ -264,6 +266,23 @@ read-only).
   narrow, and do not restate what another test or a framework guarantee already
   covers. Code and tests are concise, correct, clean and easy to read, with no
   bloat.
+
+## Traps
+
+**"Try again" returns to idle; it does not start a session.**
+It calls `reset()`; a new capture needs a second click on "Start microphone" (#88). Read what a button does before asserting a journey.
+
+**A fake `WebSocket` in Playwright can capture Next's dev-server HMR socket.**
+#90's first suite failed 11/11 on this, found only by running the suite; check which socket a fake intercepted.
+
+**`expect.poll(() => async () => x)` hands the assertion a function.**
+It reports `Received: [Function anonymous]`; poll the awaited value.
+
+**An implicit ARIA role has no `role` attribute.**
+A `<section aria-labelledby>` is a region, but an xpath for `@role='region'` finds nothing; use Playwright's role engine.
+
+**Playwright is pinned to `@playwright/test@1.61.1`.**
+Its chromium revision 1228 is cached on the host; bumping it needs a browser download.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
