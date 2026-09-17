@@ -39,7 +39,7 @@ centrally.
 - Node `24.3.0` (pinned by `.nvmrc`), package manager `pnpm@10.15.0`
   (pinned by `packageManager` in `package.json`), exact versions declared in
   `.speechrelay/manifest.json`.
-- Next.js 16 App Router, React 19.1.1, TypeScript 5.9 (strict), Vitest 3.2,
+- Next.js 16 App Router, React 19.1.1, TypeScript 5.9 (strict), Vitest 4.1,
   Playwright 1.61.1, ESLint 9, Prettier 3.6. **Every dependency pinned
   exactly** — no `^`, no `~`. Versions match the other SpeechRelay front ends
   deliberately.
