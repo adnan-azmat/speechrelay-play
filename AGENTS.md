@@ -288,7 +288,7 @@ A backing-off `expect.poll` on the level meter kept sampling between beeps and f
 `tests/playground-*.test.tsx` read state as `hooks.values[0]` (phase) and `[1]` (message), and the lifecycle test runs `hooks.effects[0]`; add new `useState`, `useRef` and `useEffect` calls after the existing ones.
 
 **A CSS module rejects a selector with no local class.**
-`[data-speaker="0"] { … }` failed `next build` ("not pure") while typecheck, lint and vitest passed (#165); scope it, as in `.results [data-speaker="0"]`. Only the e2e job's build catches this.
+`[data-speaker="0"] { … }` failed `next build` ("not pure") while typecheck, lint and vitest passed (#165); scope it, as in `.results [data-speaker="0"]`. Only `pnpm build` (and the e2e server it starts) catches this.
 
 **Visually hidden text is visible if its rule goes missing, and no role query notices.**
 Rewriting `page.module.css` by range once deleted `.srOnly` and put "(last word still being transcribed)" on screen (#165); `e2e/transcript.spec.ts` now checks its bounding box. Look at a screenshot after CSS rewrites.
