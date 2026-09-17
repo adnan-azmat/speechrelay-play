@@ -1,23 +1,32 @@
 import { expect, test } from "@playwright/test";
 import {
   appSockets,
-  denyMicrophone,
+  failMicrophone,
   openPlayground,
   stubApi,
 } from "./fixtures";
 
-test("reports a denied microphone permission", async ({ page }) => {
-  await denyMicrophone(page);
-  const assertNoUnexpectedApiRequests = await stubApi(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start microphone" }).click();
-  await expect(
-    page.getByText(
-      "Microphone access was not available. Check browser permissions and retry.",
-    ),
-  ).toBeVisible();
-  assertNoUnexpectedApiRequests();
-});
+// #164: each getUserMedia failure names its own fix instead of one sentence
+// about permissions.
+for (const [name, heading, fix] of [
+  [
+    "NotAllowedError",
+    "Microphone permission was not given",
+    /Allow microphone access/,
+  ],
+  ["NotFoundError", "No microphone found", /Connect or turn on a microphone/],
+  ["NotReadableError", "The microphone could not be started", /another app/],
+] as const) {
+  test(`reports ${name} with its own fix`, async ({ page }) => {
+    await failMicrophone(page, name);
+    const assertNoUnexpectedApiRequests = await stubApi(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start microphone" }).click();
+    await expect(page.getByRole("heading", { name: heading })).toBeFocused();
+    await expect(page.getByText(fix)).toBeVisible();
+    assertNoUnexpectedApiRequests();
+  });
+}
 
 test("does not turn a spent allowance into a sign-in or retry loop", async ({
   page,

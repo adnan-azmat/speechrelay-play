@@ -14,14 +14,18 @@ import {
 // covered where it is actually observable, by
 // `tests/playground-lifecycle.test.tsx` ("disposes the session and isolates
 // handlers during unmount").
-test("cleans up the socket and microphone tracks after Stop", async ({
+test("cleans up the socket and microphone tracks after stopping without a final transcript", async ({
   page,
 }) => {
   const assertNoUnexpectedApiRequests = await openPlayground(page);
   await startSession(page);
   await acceptSession(page);
 
-  await page.getByRole("button", { name: "Stop" }).click();
+  await page
+    .getByRole("button", {
+      name: "Stop without final transcript",
+    })
+    .click();
 
   await expect
     .poll(async () => ({

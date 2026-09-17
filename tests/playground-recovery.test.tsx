@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AUDIO_PROCESSING_FAILURE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
   SPEAKER_STATUS_LABEL,
   TRANSCRIPT_GAP,
+  microphoneFailure,
   quotaWarningMessage,
 } from "@/lib/messages";
 import { serializeTranscript } from "@/app/playground";
@@ -44,7 +46,8 @@ vi.mock("react", () => ({
     ];
   },
 }));
-vi.mock("@/lib/audio", () => ({
+vi.mock("@/lib/audio", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   PcmResampler: class {
     push() {
       return new Int16Array();
@@ -246,6 +249,38 @@ describe("playground recovery", () => {
     expect(streaming).toContain(TRANSCRIPT_GAP);
     await button("Finish session")?.props?.onClick?.({});
     expect(text(render())).toContain(PHASE_STATUS.finishing);
+  });
+
+  // #164: a worklet failure happens after the microphone was granted, so it
+  // must not send the visitor to check their permissions.
+  it.each([
+    [
+      "a denied microphone",
+      "getUserMedia",
+      microphoneFailure(new DOMException("", "NotAllowedError")),
+    ],
+    ["a failed audio worklet", "addModule", AUDIO_PROCESSING_FAILURE],
+  ] as const)("names %s as its own failure", async (_, failing, expected) => {
+    const failed = async () => {
+      throw new DOMException("", "NotAllowedError");
+    };
+    if (failing === "getUserMedia")
+      vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: failed } });
+    else
+      vi.stubGlobal(
+        "AudioContext",
+        class {
+          audioWorklet = { addModule: failed };
+          close() {
+            return Promise.resolve();
+          }
+        },
+      );
+    await startSession();
+    const screen = text(render());
+
+    expect(screen).toContain(expected.title);
+    expect(screen).toContain(expected.detail);
   });
 
   it("keeps an interrupted session transcript visible", async () => {

@@ -8,12 +8,13 @@ import {
   signOutUrl,
   type Account,
 } from "@/lib/account";
-import { PcmResampler } from "@/lib/audio";
+import { LEVEL_STEPS, PcmResampler, levelSteps, peakLevel } from "@/lib/audio";
 import { config, isConfigured } from "@/lib/config";
 import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
 import {
   AT_CAPACITY_DETAIL,
   AT_CAPACITY_TITLE,
+  AUDIO_PROCESSING_FAILURE,
   AVAILABILITY_NOTE,
   DELAY_LABEL,
   DELAY_PENDING,
@@ -23,6 +24,8 @@ import {
   FLEET_DOWN_TITLE,
   HOW_IT_WORKS_AUDIO,
   HOW_IT_WORKS_STEPS,
+  LEVEL_QUIET,
+  LEVEL_SOUND,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
   SIGN_IN_ACTION,
@@ -31,9 +34,11 @@ import {
   SPEAKER_STATUS_LABEL,
   TRANSCRIPT_GAP,
   closeOutcome,
+  microphoneFailure,
   quotaWarningMessage,
   terminalMessage,
   tokenFailure,
+  type Failure,
   type TokenFailure,
 } from "@/lib/messages";
 import { StreamSession, type SessionEvent } from "@/lib/session";
@@ -61,6 +66,11 @@ type Phase =
 type SpeakerStatus = "candidate" | "admitted" | "suppressed";
 const workletSource = `class CaptureProcessor extends AudioWorkletProcessor { process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) this.port.postMessage(input); return true; } } registerProcessor('capture-processor', CaptureProcessor);`;
 const MAX_TOKEN_ATTEMPTS = 3;
+const LEVEL_TICK_MS = 100;
+// An interface choice, not a measurement: a muted or disconnected input sends
+// digital silence, which never lights the meter's first step (-60 dBFS). The
+// wait is long enough that an ordinary pause between sentences is not flagged.
+const SILENCE_WARNING_MS = 5000;
 // Each press that reaches the worker spends a token, and a refused grant is
 // only released once its token expires (#154), so repeated presses against a
 // full or stopped fleet stop offering "Try again" until the page is reloaded.
@@ -115,8 +125,36 @@ export default function Playground() {
   const interactedRef = useRef(false);
   const stateHeadingRef = useRef<HTMLHeadingElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
+  const finishButtonRef = useRef<HTMLButtonElement>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [level, setLevel] = useState(0);
+  const [silent, setSilent] = useState(false);
+  const peakRef = useRef(0);
+  const quietSinceRef = useRef(0);
+  const levelTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(
+    undefined,
+  );
+
+  // The worklet delivers hundreds of frames a second; the meter keeps the
+  // loudest peak between ticks and re-renders only on the tick.
+  const startLevelMeter = () => {
+    clearInterval(levelTimerRef.current);
+    peakRef.current = 0;
+    quietSinceRef.current = Date.now();
+    levelTimerRef.current = setInterval(() => {
+      const steps = levelSteps(peakRef.current);
+      peakRef.current = 0;
+      if (steps > 0) quietSinceRef.current = Date.now();
+      setLevel(steps);
+      setSilent(Date.now() - quietSinceRef.current >= SILENCE_WARNING_MS);
+    }, LEVEL_TICK_MS);
+  };
 
   const cleanupAudio = () => {
+    clearInterval(levelTimerRef.current);
+    levelTimerRef.current = undefined;
+    setLevel(0);
+    setSilent(false);
     sourceRef.current?.disconnect();
     // Detach before disconnecting: a worklet message already in flight would
     // otherwise reach a capture whose audio graph is gone.
@@ -189,7 +227,11 @@ export default function Playground() {
     if (!interactedRef.current) return;
     const focused = document.activeElement as HTMLButtonElement | null;
     if (focused && focused !== document.body && !focused.disabled) return;
-    (stateHeadingRef.current ?? startButtonRef.current)?.focus();
+    (
+      stateHeadingRef.current ??
+      startButtonRef.current ??
+      finishButtonRef.current
+    )?.focus();
   }, [phase]);
 
   const handleEvent = (event: SessionEvent) => {
@@ -308,10 +350,18 @@ export default function Playground() {
     }
     setPhase("requesting mic");
     setMessage("");
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false },
       });
+    } catch (error) {
+      if (generation !== generationRef.current) return;
+      setFailure(microphoneFailure(error));
+      setPhase("error");
+      return;
+    }
+    try {
       if (generation !== generationRef.current) return;
       streamRef.current = stream;
       const context = new AudioContext();
@@ -327,8 +377,10 @@ export default function Playground() {
       const node = new AudioWorkletNode(context, "capture-processor");
       nodeRef.current = node;
       const resampler = new PcmResampler(context.sampleRate, 16000);
+      startLevelMeter();
       node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
         if (generation !== generationRef.current) return;
+        peakRef.current = Math.max(peakRef.current, peakLevel(data));
         const pcm = resampler.push(data);
         sentSecondsRef.current +=
           (sessionRef.current?.sendAudio(pcm) ?? 0) / 16000;
@@ -340,10 +392,10 @@ export default function Playground() {
     } catch {
       if (generation !== generationRef.current) return;
       cleanupAudio();
+      // The token request handles its own failures, so what reaches here is
+      // the audio graph: the microphone was already granted.
+      setFailure(AUDIO_PROCESSING_FAILURE);
       setPhase("error");
-      setMessage(
-        "Microphone access was not available. Check browser permissions and retry.",
-      );
     }
   };
 
@@ -455,6 +507,7 @@ export default function Playground() {
     setQuotaWarning("");
     setResultNote("");
     setTokenFailureState(null);
+    setFailure(null);
     sentSecondsRef.current = 0;
     lagsRef.current = [];
     drainingRef.current = false;
@@ -611,8 +664,10 @@ export default function Playground() {
         {phase === "error" ? (
           <State
             headingRef={stateHeadingRef}
-            title={tokenFailureState?.title ?? "Unable to continue"}
-            detail={tokenFailureState?.detail ?? message}
+            title={
+              tokenFailureState?.title ?? failure?.title ?? "Unable to continue"
+            }
+            detail={tokenFailureState?.detail ?? failure?.detail ?? message}
             action={
               tokenFailureState?.retryable &&
               tokenAttemptCount < MAX_TOKEN_ATTEMPTS
@@ -640,7 +695,11 @@ export default function Playground() {
         ) : null}
         {active ? (
           <div className={styles.controls}>
-            {phase === "idle" && account.status === "signed out" ? null : (
+            {/* Once audio flows, Finish takes the primary place: Start cannot
+                be used again until the session ends. */}
+            {(phase === "idle" && account.status === "signed out") ||
+            phase === "streaming" ||
+            phase === "finishing" ? null : (
               <button
                 ref={startButtonRef}
                 type="button"
@@ -653,8 +712,8 @@ export default function Playground() {
             )}
             {phase === "streaming" || phase === "finishing" ? (
               <button
+                ref={finishButtonRef}
                 type="button"
-                className={styles.quiet}
                 onClick={stop}
                 disabled={phase === "finishing"}
               >
@@ -667,11 +726,12 @@ export default function Playground() {
                 className={styles.linkButton}
                 onClick={cancel}
               >
-                Stop
+                Stop without final transcript
               </button>
             ) : null}
           </div>
         ) : null}
+        {phase === "streaming" ? <LevelMeter level={level} /> : null}
         {/* Always mounted: a live region inserted together with its text is
             often not announced. Result cards take focus instead, and
             transcript lanes stay outside so words are never read out one by
@@ -681,7 +741,9 @@ export default function Playground() {
             ? ""
             : phase === "idle" && account.status === "signed out"
               ? PHASE_STATUS.signedOut
-              : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
+              : phase === "streaming" && silent
+                ? PHASE_STATUS.silent
+                : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
         </p>
         {active ? (
           <>
@@ -710,10 +772,18 @@ export default function Playground() {
               ))}
             </div>
             <div className={styles.resultActions}>
-              <button type="button" onClick={copyTranscript}>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={copyTranscript}
+              >
                 Copy transcript
               </button>
-              <button type="button" onClick={downloadTranscript}>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={downloadTranscript}
+              >
                 Download transcript
               </button>
             </div>
@@ -754,7 +824,9 @@ function AccountStatus({ account }: { account: Account }) {
         <>
           <p>{accountLabel(account)}</p>
           <p className={styles.accountLinks}>
-            <a href={`${appOrigin}/dashboard`}>Your dashboard</a>
+            <a className={styles.secondary} href={`${appOrigin}/dashboard`}>
+              Your dashboard
+            </a>
             <a
               className={styles.linkButton}
               href={signOutUrl(appOrigin, window.location.origin)}
@@ -775,6 +847,28 @@ function AccountStatus({ account }: { account: Account }) {
         </>
       ) : null}
     </section>
+  );
+}
+
+function LevelMeter({ level }: { level: number }) {
+  return (
+    <div className={styles.level}>
+      <div
+        className={styles.levelBars}
+        role="meter"
+        aria-label="Microphone level"
+        aria-valuemin={0}
+        aria-valuemax={LEVEL_STEPS}
+        aria-valuenow={level}
+      >
+        {Array.from({ length: LEVEL_STEPS }, (_, step) => (
+          <span key={step} data-lit={step < level ? "" : undefined} />
+        ))}
+      </div>
+      {/* The words carry the state too, so the meter is never the only channel
+          and reduced motion can hide the moving bars. */}
+      <span>{level > 0 ? LEVEL_SOUND : LEVEL_QUIET}</span>
+    </div>
   );
 }
 

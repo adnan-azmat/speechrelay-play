@@ -37,7 +37,8 @@ vi.mock("react", () => ({
   },
 }));
 
-vi.mock("@/lib/audio", () => ({
+vi.mock("@/lib/audio", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   toPcm16: () => new Int16Array(),
   PcmResampler: class {
     push() {

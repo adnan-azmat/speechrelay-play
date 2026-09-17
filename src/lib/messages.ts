@@ -30,13 +30,54 @@ export const AVAILABILITY_NOTE =
 // What the status line says while a session can be started or is running. The
 // phase names are the code's; a visitor reads these sentences instead (#147).
 export const PHASE_STATUS = {
-  idle: "Press Start microphone when you are ready to talk.",
+  idle: "When you press Start microphone, your browser asks to use your microphone so SpeechRelay can hear the conversation.",
   signedOut: "Sign in with Google or GitHub to start a session.",
   "requesting mic":
     "Waiting for you to allow microphone access in your browser.",
   connecting: "Connecting to SpeechRelay.",
   streaming: "Listening. Talk, and the transcript appears below.",
+  silent:
+    "Listening, but no sound is reaching SpeechRelay from your microphone. Check that it is not muted and that the right microphone is selected in your browser or system settings.",
   finishing: "Finishing the session and waiting for the final transcript.",
+};
+export const LEVEL_SOUND = "Hearing sound";
+export const LEVEL_QUIET = "Quiet";
+
+export type Failure = { title: string; detail: string };
+
+// getUserMedia names its failures; each gets the fix that applies to it, so a
+// denied permission, a missing device and a busy device read differently.
+export function microphoneFailure(error: unknown): Failure {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError")
+    return {
+      title: "Microphone permission was not given",
+      detail:
+        "Your browser did not let this page use the microphone. Allow microphone access for this site in the address bar or your browser settings, then try again.",
+    };
+  if (name === "NotFoundError" || name === "OverconstrainedError")
+    return {
+      title: "No microphone found",
+      detail:
+        "Your browser found no microphone to use. Connect or turn on a microphone, check that your system recognises it, then try again.",
+    };
+  if (name === "NotReadableError" || name === "AbortError")
+    return {
+      title: "The microphone could not be started",
+      detail:
+        "Your microphone is there but could not be started, often because another app is using it. Close other apps that use the microphone, then try again.",
+    };
+  return {
+    title: "This browser cannot use the microphone here",
+    detail:
+      "This page could not reach a microphone in this browser. Try again in another up-to-date browser.",
+  };
+}
+
+export const AUDIO_PROCESSING_FAILURE: Failure = {
+  title: "Audio processing could not start",
+  detail:
+    "Your microphone was allowed, but this browser could not start processing its audio. Reload the page and try again, or use another up-to-date browser.",
 };
 export const SPEAKER_STATUS_LABEL = {
   candidate: "Voice detected",

@@ -35,8 +35,46 @@
   margin: 2rem 0 1rem;
 }
 
-.quiet {
-  background: #d9e4fb;
+/* Start microphone and Finish session are the filled buttons; everything else
+   a visitor can do beside them is outlined or plain, so the main action is
+   never one of several identical pills (#164). */
+.secondary {
+  background: transparent;
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.level {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #9eb0d1;
+  font-size: 0.9rem;
+}
+
+.levelBars {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 1.25rem;
+}
+
+.levelBars span {
+  width: 6px;
+  height: 100%;
+  border-radius: 2px;
+  background: #2a3a5c;
+  transition: background-color 80ms linear;
+}
+
+.levelBars span[data-lit] {
+  background: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .levelBars {
+    display: none;
+  }
 }
 
 .linkButton {
@@ -120,6 +158,9 @@
 
 .state h2 {
   margin-top: 0;
+  /* The card sits in a grid that sizes to its content, so one long word at
+     heading size ("Microphone" at 375px) would widen the page. */
+  overflow-wrap: anywhere;
 }
 
 .state button,

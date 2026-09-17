@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   AT_CAPACITY_DETAIL,
+  AUDIO_PROCESSING_FAILURE,
+  microphoneFailure,
   closeOutcome,
   grantLimitMessage,
   quotaWarningMessage,
@@ -264,5 +266,30 @@ describe("quotaWarningMessage", () => {
     expect(quotaWarningMessage(NaN)).toBe(
       "This session has used its free audio allowance and will stop in about 0 s.",
     );
+  });
+});
+
+describe("microphoneFailure", () => {
+  // #164: one sentence once covered a denied permission, a missing device and
+  // a broken worklet alike, so the visitor could not tell which fix applied.
+  it("gives a denied permission, a missing device and a busy device their own message", () => {
+    const titles = ["NotAllowedError", "NotFoundError", "NotReadableError"].map(
+      (name) => microphoneFailure(new DOMException("", name)).title,
+    );
+    expect(new Set(titles).size).toBe(3);
+    expect(
+      microphoneFailure(new DOMException("", "NotAllowedError")).detail,
+    ).toMatch(/Allow microphone access/);
+    expect(
+      microphoneFailure(new DOMException("", "NotFoundError")).detail,
+    ).toMatch(/Connect or turn on a microphone/);
+  });
+
+  it("does not blame permissions for an unrecognised failure", () => {
+    const unknown = microphoneFailure(
+      new TypeError("mediaDevices is undefined"),
+    );
+    for (const failure of [unknown, AUDIO_PROCESSING_FAILURE])
+      expect(`${failure.title} ${failure.detail}`).not.toMatch(/permission/i);
   });
 });

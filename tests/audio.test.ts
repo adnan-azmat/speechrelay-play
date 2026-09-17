@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { PcmResampler, toPcm16 } from "@/lib/audio";
+import {
+  LEVEL_STEPS,
+  PcmResampler,
+  levelSteps,
+  peakLevel,
+  toPcm16,
+} from "@/lib/audio";
 
 describe("toPcm16", () => {
   it("resamples a 48 kHz input to the expected 16 kHz count", () =>
@@ -77,4 +83,16 @@ describe("PcmResampler", () => {
     // This proves the partition-invariance check rejects the old behavior.
     expect(chunked).not.toEqual(single);
   });
+});
+
+describe("microphone level", () => {
+  it("reads the loudest sample in a frame, either polarity", () =>
+    expect(peakLevel(new Float32Array([0.1, -0.5, 0.25]))).toBe(0.5));
+  it("maps silence to no steps and full scale to every step", () => {
+    expect(levelSteps(peakLevel(new Float32Array(128)))).toBe(0);
+    expect(levelSteps(0.001)).toBe(0);
+    expect(levelSteps(1)).toBe(LEVEL_STEPS);
+  });
+  it("lights about half the meter for a signal at -30 dBFS", () =>
+    expect(levelSteps(10 ** (-30 / 20))).toBe(LEVEL_STEPS / 2));
 });

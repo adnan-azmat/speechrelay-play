@@ -33,9 +33,7 @@ test("announces phases, focuses a refusal and returns focus to Start", async ({
   const assertNoUnexpectedApiRequests = await openPlayground(page);
   const status = page.getByRole("status");
   const start = page.getByRole("button", { name: "Start microphone" });
-  await expect(status).toHaveText(
-    "Press Start microphone when you are ready to talk.",
-  );
+  await expect(status).toHaveText(/your browser asks to use your microphone/);
 
   await start.focus();
   await page.keyboard.press("Enter");
@@ -44,6 +42,11 @@ test("announces phases, focuses a refusal and returns focus to Start", async ({
   await expect(status).toHaveText(
     "Listening. Talk, and the transcript appears below.",
   );
+  // Start leaves once audio flows, so focus moves to the action that keeps
+  // the transcript.
+  await expect(
+    page.getByRole("button", { name: "Finish session" }),
+  ).toBeFocused();
   await page.evaluate(() =>
     window.__driveSocket({
       type: "transcript.partial",

@@ -120,10 +120,26 @@ export async function installFakeSocket(page: Page) {
   });
 }
 
-export async function denyMicrophone(page: Page) {
+export async function failMicrophone(page: Page, name = "NotAllowedError") {
+  await page.addInitScript((errorName) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException("Microphone failed", errorName);
+    };
+  }, name);
+}
+
+/** A granted microphone that delivers digital silence, as a muted input does. */
+export async function silentMicrophone(page: Page) {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
-      throw new DOMException("Permission denied", "NotAllowedError");
+      const context = new AudioContext();
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      const destination = context.createMediaStreamDestination();
+      const oscillator = context.createOscillator();
+      oscillator.connect(gain).connect(destination);
+      oscillator.start();
+      return destination.stream;
     };
   });
 }
