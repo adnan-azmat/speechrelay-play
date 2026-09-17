@@ -287,6 +287,12 @@ A backing-off `expect.poll` on the level meter kept sampling between beeps and f
 **The playground unit tests mock React hooks by call order.**
 `tests/playground-*.test.tsx` read state as `hooks.values[0]` (phase) and `[1]` (message), and the lifecycle test runs `hooks.effects[0]`; add new `useState`, `useRef` and `useEffect` calls after the existing ones.
 
+**A CSS module rejects a selector with no local class.**
+`[data-speaker="0"] { … }` failed `next build` ("not pure") while typecheck, lint and vitest passed (#165); scope it, as in `.results [data-speaker="0"]`. Only the e2e job's build catches this.
+
+**Visually hidden text is visible if its rule goes missing, and no role query notices.**
+Rewriting `page.module.css` by range once deleted `.srOnly` and put "(last word still being transcribed)" on screen (#165); `e2e/transcript.spec.ts` now checks its bounding box. Look at a screenshot after CSS rewrites.
+
 **Playwright is pinned to `@playwright/test@1.61.1`.**
 Its chromium revision 1228 is cached on the host; bumping it needs a browser download.
 
