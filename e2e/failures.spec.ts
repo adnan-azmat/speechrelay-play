@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { denyMicrophone, openPlayground, stubApi } from "./fixtures";
+import {
+  appSockets,
+  denyMicrophone,
+  openPlayground,
+  stubApi,
+} from "./fixtures";
 
 test("reports a denied microphone permission", async ({ page }) => {
   await denyMicrophone(page);
@@ -57,5 +62,41 @@ test("renders the daily session limit for a throttled token request", async ({
       name: "You have used today's playground sessions",
     }),
   ).toBeVisible();
+  assertNoUnexpectedApiRequests();
+});
+
+// #154: every press refused at capacity spends a token, so the playground stops
+// offering to try again instead of letting a visitor spend one per press.
+test("stops offering to try again after repeated at-capacity refusals", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  let tokenRequests = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/playground/token")) tokenRequests += 1;
+  });
+  for (let press = 0; press < 3; press += 1) {
+    await page.getByRole("button", { name: "Start microphone" }).click();
+    await expect
+      .poll(async () => (await appSockets(page)).length)
+      .toBe(press + 1);
+    await page.evaluate(
+      (index) =>
+        window.__driveSocketAt(index, { type: "error", code: "overload" }),
+      press,
+    );
+    await expect(
+      page.getByRole("heading", { name: "All sessions are busy" }),
+    ).toBeVisible();
+    if (press < 2)
+      await page.getByRole("button", { name: "Try again" }).click();
+  }
+
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Start microphone" }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/Trying again has stopped/)).toBeVisible();
+  expect(tokenRequests).toBe(3);
   assertNoUnexpectedApiRequests();
 });

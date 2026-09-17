@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { quotaWarningMessage } from "@/lib/messages";
+import { REFUSED_RETRY_STOPPED, quotaWarningMessage } from "@/lib/messages";
 import { serializeTranscript } from "@/app/playground";
 
 const hooks = vi.hoisted(() => ({
@@ -12,6 +12,7 @@ type SessionHandlers = {
   onEvent: (event: unknown) => void;
 };
 const sessions = vi.hoisted(() => [] as { handlers: SessionHandlers }[]);
+const fleet = vi.hoisted(() => ({ state: "ready" }));
 
 vi.mock("react", () => ({
   useEffect: () => undefined,
@@ -52,7 +53,7 @@ vi.mock("@/lib/config", () => ({
   isConfigured: () => true,
 }));
 vi.mock("@/lib/fleet", () => ({
-  fetchFleetStatus: async () => "ready",
+  fetchFleetStatus: async () => fleet.state,
   reportAttempt: async () => false,
 }));
 vi.mock("@/lib/session", () => ({
@@ -147,6 +148,7 @@ beforeEach(() => {
   hooks.refs = [];
   hooks.values = [];
   sessions.length = 0;
+  fleet.state = "ready";
   vi.stubGlobal("fetch", async () => ({
     ok: true,
     status: 200,
@@ -331,6 +333,37 @@ describe("playground recovery", () => {
       find(render(), (element) => element.props?.children === "Try again"),
     ).toBeDefined();
   });
+
+  // #154: every press refused at capacity spends a token, so pressing again
+  // must stop being offered; a stopped fleet is bounded the same way.
+  it.each(["at capacity", "fleet down"])(
+    "stops offering to try again after repeated %s refusals",
+    async (refusal) => {
+      // With the fleet down, "Try again" re-probes and refuses by itself; at
+      // capacity it returns to idle and the visitor presses Start again.
+      const refuseAtCapacity = async () =>
+        (await startSession())?.onEvent({ type: "error", code: "overload" });
+      if (refusal === "fleet down") {
+        fleet.state = "down";
+        await startSession();
+      } else {
+        await refuseAtCapacity();
+      }
+      await settle();
+      for (let attempt = 1; attempt < 3; attempt += 1) {
+        await button("Try again")?.props?.onClick?.({});
+        await settle();
+        if (refusal === "at capacity") await refuseAtCapacity();
+        await settle();
+      }
+      const screen = render();
+
+      expect(
+        find(screen, (element) => element.props?.children === "Try again"),
+      ).toBeUndefined();
+      expect(text(screen)).toContain(REFUSED_RETRY_STOPPED);
+    },
+  );
 
   it("renders remaining quota grace rather than its threshold", async () => {
     const handlers = await startSession();

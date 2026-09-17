@@ -3,6 +3,8 @@ export const FLEET_DOWN_DETAIL =
   "SpeechRelay's transcription fleet runs on demand, and it is stopped at the moment. Nothing is wrong with your microphone or your connection.";
 export const FLEET_DOWN_COUNTED =
   "Your visit has been counted. That is how we decide when to keep the fleet running.";
+export const REFUSED_RETRY_STOPPED =
+  "Trying again has stopped after several refused attempts. Reload the page when you want to try again.";
 export const AT_CAPACITY_TITLE = "All sessions are busy";
 export const AT_CAPACITY_DETAIL =
   "All sessions are busy right now. Please try again in a few minutes.";

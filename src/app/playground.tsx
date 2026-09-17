@@ -20,6 +20,7 @@ import {
   FLEET_DOWN_TITLE,
   HOW_IT_WORKS_AUDIO,
   HOW_IT_WORKS_STEPS,
+  REFUSED_RETRY_STOPPED,
   SIGN_IN_ACTION,
   SIGN_IN_DETAIL,
   SIGN_IN_TITLE,
@@ -54,6 +55,10 @@ type Phase =
 type SpeakerStatus = "candidate" | "admitted" | "suppressed";
 const workletSource = `class CaptureProcessor extends AudioWorkletProcessor { process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) this.port.postMessage(input); return true; } } registerProcessor('capture-processor', CaptureProcessor);`;
 const MAX_TOKEN_ATTEMPTS = 3;
+// Each press that reaches the worker spends a token, and a refused grant is
+// only released once its token expires (#154), so repeated presses against a
+// full or stopped fleet stop offering "Try again" until the page is reloaded.
+const MAX_REFUSED_PRESSES = 3;
 
 export function serializeTranscript(
   transcript: TranscriptState,
@@ -83,6 +88,7 @@ export default function Playground() {
   const [lag, setLag] = useState<number>();
   const [fleetState, setFleetState] = useState<FleetState>("unknown");
   const [fleetDownCounted, setFleetDownCounted] = useState(false);
+  const [refusedPresses, setRefusedPresses] = useState(0);
   const [quotaWarning, setQuotaWarning] = useState("");
   const [resultNote, setResultNote] = useState("");
   const tokenRef = useRef<string | undefined>(undefined);
@@ -131,6 +137,7 @@ export default function Playground() {
     setFleetState("down");
     setPhase("fleet down");
     setMessage("");
+    setRefusedPresses((count) => count + 1);
     const counted = await reportAttempt(config.appOrigin!, "fleet_down");
     if (generation !== undefined && generation !== generationRef.current)
       return;
@@ -165,6 +172,7 @@ export default function Playground() {
     if (event.type === "session.accepted") {
       retryCountRef.current = 0;
       setTokenAttemptCount(0);
+      setRefusedPresses(0);
       setPhase("streaming");
     }
     if (event.type === "speaker.update" && typeof event.speaker === "string") {
@@ -236,6 +244,7 @@ export default function Playground() {
       if (code === "overload" || code === 503) {
         setPhase("at capacity");
         setMessage(AT_CAPACITY_DETAIL);
+        setRefusedPresses((count) => count + 1);
         void reportAttempt(config.appOrigin!, "at_capacity");
         return;
       }
@@ -381,6 +390,8 @@ export default function Playground() {
             refused: refusedRef.current,
           });
           if (outcome) {
+            if (outcome.phase === "at capacity")
+              setRefusedPresses((count) => count + 1);
             setPhase(outcome.phase);
             setMessage(outcome.message);
           }
@@ -529,16 +540,31 @@ export default function Playground() {
           <State
             title={FLEET_DOWN_TITLE}
             detail={FLEET_DOWN_DETAIL}
-            followup={fleetDownCounted ? FLEET_DOWN_COUNTED : undefined}
+            followup={
+              refusedPresses >= MAX_REFUSED_PRESSES
+                ? REFUSED_RETRY_STOPPED
+                : fleetDownCounted
+                  ? FLEET_DOWN_COUNTED
+                  : undefined
+            }
             waitlist
-            action={() => reset()}
+            action={
+              refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
+            }
           />
         ) : null}
         {phase === "at capacity" ? (
           <State
             title={AT_CAPACITY_TITLE}
             detail={AT_CAPACITY_DETAIL}
-            action={() => reset()}
+            followup={
+              refusedPresses >= MAX_REFUSED_PRESSES
+                ? REFUSED_RETRY_STOPPED
+                : undefined
+            }
+            action={
+              refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
+            }
           />
         ) : null}
         {phase === "error" ? (
