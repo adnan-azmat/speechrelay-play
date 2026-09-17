@@ -3,27 +3,27 @@
   display: grid;
   place-items: center;
   padding: 2rem;
-  background: radial-gradient(circle at top right, #263966, transparent 45%);
 }
 
+/* The sheet the session is written on. No shadow and no gradient: the
+   identity carries structure with a rule and a surface, not with depth. */
 .card {
   width: min(760px, 100%);
   padding: clamp(1.5rem, 5vw, 3.5rem);
-  border: 1px solid #42516f;
-  border-radius: 24px;
-  background: rgba(13, 22, 42, 0.92);
-  box-shadow: 0 24px 70px #050914;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
 }
 
 .eyebrow {
-  color: #91a7d8;
+  color: var(--color-muted);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   font-size: 0.75rem;
 }
 
 .intro {
-  color: #bdc9df;
+  color: var(--color-muted);
   max-width: 620px;
   line-height: 1.6;
 }
@@ -48,7 +48,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: #9eb0d1;
+  color: var(--color-muted);
   font-size: 0.9rem;
 }
 
@@ -63,12 +63,14 @@
   width: 6px;
   height: 100%;
   border-radius: 2px;
-  background: #2a3a5c;
+  background: var(--color-control-border);
   transition: background-color 80ms linear;
 }
 
+/* A lit bar means audio is arriving right now, which is exactly what the
+   capture colour is for; the accent stays reserved for things you can act on. */
 .levelBars span[data-lit] {
-  background: var(--color-accent);
+  background: var(--color-live);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -79,14 +81,14 @@
 
 .linkButton {
   background: transparent;
-  color: #bcd0ff;
+  color: var(--color-accent);
   padding-inline: 0.3rem;
 }
 
 .speakerLimit,
 .status,
 .delay {
-  color: #9eb0d1;
+  color: var(--color-muted);
   font-size: 0.9rem;
 }
 
@@ -101,7 +103,7 @@
 
 .quotaWarning,
 .resultNote {
-  color: #f4cf8a;
+  color: var(--color-highlight);
 }
 
 .resultActions {
@@ -116,19 +118,21 @@
   margin: 0;
 }
 
-/* One colour per speaker slot, from the shared tokens. The shape and the name
-   beside it carry the same identity for anyone who cannot tell colours apart. */
+/* One colour per speaker slot, from the shared speaker set. The name beside the
+   rule carries the same identity for anyone who cannot tell colours apart.
+   Sortformer has exactly four slots, so this stops at four even though the
+   token set runs to eight. */
 .results [data-speaker="0"] {
-  --speaker: var(--color-accent);
+  --speaker: var(--color-speaker-1);
 }
 .results [data-speaker="1"] {
-  --speaker: var(--color-highlight);
+  --speaker: var(--color-speaker-2);
 }
 .results [data-speaker="2"] {
-  --speaker: var(--color-muted);
+  --speaker: var(--color-speaker-3);
 }
 .results [data-speaker="3"] {
-  --speaker: var(--color-text);
+  --speaker: var(--color-speaker-4);
 }
 
 .mark {
@@ -251,27 +255,32 @@
   margin: 0;
 }
 
+/* Each chip also carries its status in words (SPEAKER_STATUS_LABEL), so the
+   colour narrows the reading and never carries the meaning by itself. */
 .candidate {
-  background: #3d5077;
+  background: var(--color-surface-inset);
+  color: var(--color-muted);
 }
 
 .admitted {
-  background: #1e704f;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
 .suppressed {
-  background: #75533d;
+  background: var(--color-highlight);
+  color: var(--color-highlight-ink);
 }
 
 .empty {
-  color: #899bbd;
+  color: var(--color-muted);
 }
 
 .state {
   margin-top: 2rem;
   padding: 1.5rem;
-  border-radius: 14px;
-  background: #131f38;
+  border-radius: var(--radius);
+  background: var(--color-surface-inset);
 }
 
 .state h2 {
@@ -287,7 +296,7 @@
 }
 
 .howItWorks {
-  color: #bdc9df;
+  color: var(--color-muted);
   line-height: 1.6;
 }
 
@@ -297,7 +306,7 @@
 
 .account {
   margin-top: 1.5rem;
-  color: #bdc9df;
+  color: var(--color-muted);
 }
 
 .accountLinks {

@@ -11,11 +11,13 @@ export const metadata: Metadata = {
   description: "A registration-gated multi-talker transcription playground.",
 };
 
+// The playground is an app surface, so it takes the identity's ink mode; the
+// marketing site and the docs stay on paper. Both modes define the same tokens.
 export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-mode="ink">
       <body>
         <SiteHeader current="play" />
         <main id="main">{children}</main>
