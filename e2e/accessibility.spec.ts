@@ -31,7 +31,8 @@ test("announces phases, focuses a refusal and returns focus to Start", async ({
   page,
 }) => {
   const assertNoUnexpectedApiRequests = await openPlayground(page);
-  const status = page.getByRole("status");
+  // The transcript's result note is a second status line (#161).
+  const status = page.locator("#playground-status");
   const start = page.getByRole("button", { name: "Start microphone" });
   await expect(status).toHaveText(/your browser asks to use your microphone/);
 

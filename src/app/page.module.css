@@ -127,10 +127,52 @@
 .lane header {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
 }
 
-.lane header span {
-  text-transform: capitalize;
+.lane h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.lane header p {
+  margin: 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+}
+
+.results h2 {
+  font-size: var(--text-lg);
+  margin: 0;
+}
+
+.openWord {
+  color: #9fc1ff;
+  font-style: italic;
+}
+
+.gap {
+  display: inline-block;
+  margin: 0;
+  padding: 0.15rem 0.3rem;
+  background: var(--color-highlight);
+  color: var(--color-highlight-ink);
+}
+
+/* Read by assistive technology and absent from the visual layout. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.resultNote:empty {
+  margin: 0;
 }
 
 .candidate {

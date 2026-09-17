@@ -33,19 +33,3 @@ button:disabled {
   opacity: 0.55;
   cursor: wait;
 }
-
-small {
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-}
-
-em {
-  color: #9fc1ff;
-}
-
-mark {
-  margin-left: 0.4rem;
-  background: var(--color-highlight);
-  color: var(--color-highlight-ink);
-  padding: 0.15rem 0.3rem;
-}

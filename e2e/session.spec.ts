@@ -51,10 +51,17 @@ test("keeps the final transcript visible after session completion", async ({
       text: "second speaker words",
     });
   });
-  await expect(page.getByText("speaker 0")).toBeVisible();
-  await expect(page.getByText("speaker 1")).toBeVisible();
-  await expect(page.getByText("first speaker words")).toBeVisible();
-  await expect(page.getByText("second speaker words")).toBeVisible();
+  // #161: each lane is a region named by its speaker's heading.
+  for (const [speaker, words] of [
+    ["Speaker 1", "first speaker words"],
+    ["Speaker 2", "second speaker words"],
+  ]) {
+    const lane = page.getByRole("region", { name: speaker });
+    await expect(
+      lane.getByRole("heading", { level: 3, name: speaker }),
+    ).toBeVisible();
+    await expect(lane).toContainText(words);
+  }
 
   await page.evaluate(() =>
     window.__driveSocket({ type: "session.completed" }),

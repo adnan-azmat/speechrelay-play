@@ -27,16 +27,24 @@ import {
   HOW_IT_WORKS_STEPS,
   LEVEL_QUIET,
   LEVEL_SOUND,
+  OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
+  RESULT_COPIED,
+  RESULT_COPY_UNAVAILABLE,
+  RESULT_DOWNLOAD_STARTED,
+  RESULT_DOWNLOAD_UNAVAILABLE,
   SIGN_IN_ACTION,
   SIGN_IN_DETAIL,
   SIGN_IN_TITLE,
   SPEAKER_STATUS_LABEL,
   TRANSCRIPT_GAP,
+  TRANSCRIPT_HEADING,
+  TRANSCRIPT_NOTE_PREFIX,
   closeOutcome,
   microphoneFailure,
   quotaWarningMessage,
+  speakerName,
   terminalMessage,
   tokenFailure,
   type Failure,
@@ -84,10 +92,14 @@ export function serializeTranscript(
 ): string {
   const blocks = speakers.map((speaker) => {
     const entry = transcript[speaker];
-    const words = [...(entry?.committed ?? []), entry?.openWord ?? ""]
+    const words = [
+      ...(entry?.committed ?? []),
+      entry?.openWord ? `${entry.openWord} ${OPEN_WORD_NOTE}` : "",
+    ]
       .filter(Boolean)
       .join(" ");
-    return `${speaker.replace("_", " ")}\n${words}`;
+    const gap = entry?.gap ? `${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}` : "";
+    return [speakerName(speaker), words, gap].filter(Boolean).join("\n");
   });
   return [...blocks, quotaWarning].filter(Boolean).join("\n\n");
 }
@@ -547,14 +559,14 @@ export default function Playground() {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
       await navigator.clipboard.writeText(transcriptText());
-      setResultNote("Transcript copied.");
+      setResultNote(RESULT_COPIED);
     } catch {
-      setResultNote("Copy is not available in this browser.");
+      setResultNote(RESULT_COPY_UNAVAILABLE);
     }
   };
   const downloadTranscript = () => {
     if (!URL.createObjectURL) {
-      setResultNote("Download is not available in this browser.");
+      setResultNote(RESULT_DOWNLOAD_UNAVAILABLE);
       return;
     }
     const url = URL.createObjectURL(
@@ -565,6 +577,7 @@ export default function Playground() {
     link.download = "speechrelay-transcript.txt";
     link.click();
     URL.revokeObjectURL(url);
+    setResultNote(RESULT_DOWNLOAD_STARTED);
   };
 
   const active = (
@@ -762,7 +775,11 @@ export default function Playground() {
           </>
         ) : null}
         {hasResults ? (
-          <div className={styles.results}>
+          <section
+            className={styles.results}
+            aria-labelledby="transcript-heading"
+          >
+            <h2 id="transcript-heading">{TRANSCRIPT_HEADING}</h2>
             {quotaWarning ? (
               <p className={styles.quotaWarning}>{quotaWarning}</p>
             ) : null}
@@ -792,10 +809,12 @@ export default function Playground() {
                 Download transcript
               </button>
             </div>
-            {resultNote ? (
-              <p className={styles.resultNote}>{resultNote}</p>
-            ) : null}
-          </div>
+            {/* Mounted with the results so a note set by a later click is
+                announced; the lanes stay outside it. */}
+            <p role="status" className={styles.resultNote}>
+              {resultNote}
+            </p>
+          </section>
         ) : null}
       </section>
     </div>
@@ -949,21 +968,35 @@ function Lane({
   transcript: TranscriptState[string] | undefined;
 }) {
   return (
-    <article className={styles.lane}>
+    <section
+      className={styles.lane}
+      aria-labelledby={`${speaker}-name`}
+      aria-describedby={`${speaker}-status`}
+    >
       <header>
-        <span>{speaker.replace("_", " ")}</span>
-        <small className={styles[status]}>{SPEAKER_STATUS_LABEL[status]}</small>
+        <h3 id={`${speaker}-name`}>{speakerName(speaker)}</h3>
+        <p id={`${speaker}-status`} className={styles[status]}>
+          {SPEAKER_STATUS_LABEL[status]}
+        </p>
       </header>
       <p>
         {transcript?.committed.join(" ")}
         {transcript?.openWord ? (
           <>
             {" "}
-            <em>{transcript.openWord}</em>
+            <span className={styles.openWord}>
+              {transcript.openWord}
+              <span className={styles.srOnly}> {OPEN_WORD_NOTE}</span>
+            </span>
           </>
         ) : null}
-        {transcript?.gap ? <mark> {TRANSCRIPT_GAP}</mark> : null}
       </p>
-    </article>
+      {transcript?.gap ? (
+        <p className={styles.gap}>
+          <span className={styles.srOnly}>{TRANSCRIPT_NOTE_PREFIX} </span>
+          {TRANSCRIPT_GAP}
+        </p>
+      ) : null}
+    </section>
   );
 }

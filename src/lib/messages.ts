@@ -94,6 +94,22 @@ export const EMPTY_TRANSCRIPT =
   "The transcript appears here once you start talking, with one lane for each speaker.";
 export const TRANSCRIPT_GAP =
   "Some words were missed here; the final transcript will fill them in.";
+// Screen readers and copied text cannot see italics or a highlight, so the
+// in-flight word and SpeechRelay's own notes are marked in words (#161).
+export const OPEN_WORD_NOTE = "(last word still being transcribed)";
+export const TRANSCRIPT_NOTE_PREFIX = "Note from SpeechRelay:";
+export const TRANSCRIPT_HEADING = "Transcript";
+export const RESULT_COPIED = "Transcript copied.";
+export const RESULT_COPY_UNAVAILABLE = "Copy is not available in this browser.";
+export const RESULT_DOWNLOAD_STARTED =
+  "Transcript download started: speechrelay-transcript.txt.";
+export const RESULT_DOWNLOAD_UNAVAILABLE =
+  "Download is not available in this browser.";
+
+/** "speaker_0" is the protocol's slot name; visitors count from one. */
+export function speakerName(speaker: string): string {
+  return `Speaker ${Number(speaker.slice("speaker_".length)) + 1}`;
+}
 
 export function grantLimitMessage(): string {
   return "You have used all of today's playground sessions. Please try again tomorrow.";

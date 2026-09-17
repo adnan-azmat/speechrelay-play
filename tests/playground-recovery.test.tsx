@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_PROCESSING_FAILURE,
   CLEAR_AND_START_OVER,
+  OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
+  RESULT_COPY_UNAVAILABLE,
   SPEAKER_STATUS_LABEL,
   TRANSCRIPT_GAP,
+  TRANSCRIPT_NOTE_PREFIX,
   microphoneFailure,
   quotaWarningMessage,
 } from "@/lib/messages";
@@ -339,6 +342,35 @@ describe("playground recovery", () => {
     expect(hooks.values[0]).toBe("idle");
   });
 
+  // #161 and #119: the copy result is announced, and streaming words never sit
+  // inside a live region, where they would be read out one by one.
+  it("announces a failed copy and keeps transcript words out of live regions", async () => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    handlers?.onEvent({
+      type: "transcript.partial",
+      speaker: "speaker_0",
+      revision: 1,
+      stable_prefix_words: 0,
+      appended: ["streamed"],
+      open_word: "wor",
+    });
+    await button("Copy transcript")?.props?.onClick?.({});
+    const screen = render();
+    const live = (element: Element) =>
+      ["status", "alert", "log"].includes(String(element.props?.role)) ||
+      element.props?.["aria-live"] !== undefined;
+    const regions: string[] = [];
+    find(screen, (element) => {
+      if (live(element)) regions.push(text(element));
+      return false;
+    });
+
+    expect(text(screen)).toContain("streamed");
+    expect(regions).toContain(RESULT_COPY_UNAVAILABLE);
+    expect(regions.join(" ")).not.toMatch(/streamed|wor/);
+  });
+
   it("never offers sign-in for an exhausted allowance", async () => {
     vi.stubGlobal("fetch", async () => ({
       ok: false,
@@ -504,7 +536,9 @@ describe("playground recovery", () => {
     expect(text(render())).not.toContain(quotaWarningMessage(375));
   });
 
-  it("serialises speaker headings and committed words", () => {
+  // #161: a copied or downloaded transcript marks the in-flight word and the
+  // missed-words note the way the screen does.
+  it("serialises speaker names, the in-flight word and a missed-words note", () => {
     expect(
       serializeTranscript(
         {
@@ -518,12 +552,15 @@ describe("playground recovery", () => {
             committed: ["second"],
             openWord: "",
             revision: 1,
-            gap: false,
+            gap: true,
           },
         },
         ["speaker_0", "speaker_1"],
         "",
       ),
-    ).toBe("speaker 0\nhello there friend\n\nspeaker 1\nsecond");
+    ).toBe(
+      `Speaker 1\nhello there friend ${OPEN_WORD_NOTE}\n\n` +
+        `Speaker 2\nsecond\n${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}`,
+    );
   });
 });

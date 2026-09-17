@@ -88,3 +88,19 @@ test("downloads the completed transcript as plain text", async ({ page }) => {
   expect(text).toContain("alpha transcript words");
   assertNoUnexpectedApiRequests();
 });
+
+// #161: a copy that fails is announced, not only printed.
+test("announces that copy is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = async () => {
+      throw new DOMException("denied", "NotAllowedError");
+    };
+  });
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await seedTranscript(page);
+  await page.getByRole("button", { name: "Copy transcript" }).click();
+  await expect(
+    page.getByRole("region", { name: "Transcript" }).getByRole("status"),
+  ).toHaveText("Copy is not available in this browser.");
+  assertNoUnexpectedApiRequests();
+});
