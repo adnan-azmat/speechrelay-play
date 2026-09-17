@@ -199,6 +199,12 @@ node scripts/vendor-pin.mjs check --supplier ../speechrelay-www
 node scripts/vendor-pin.mjs update --supplier ../speechrelay-www
 ```
 
+**Read `src/design/DESIGN_PRINCIPLES.md` before any front-end work here.** It is
+the standard every UI or UX change is reviewed against — the hard invariants,
+typography, colour, spacing, motion, interface writing and the accessibility
+floor — and it is required, not background reading. Like the rest of
+`src/design/`, it is changed in `speechrelay-www` and re-pinned here.
+
 ## Repo layout
 
 | path                 | what lives there                                                        |
