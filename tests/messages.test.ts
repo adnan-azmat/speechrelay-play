@@ -224,7 +224,7 @@ describe("tokenFailure", () => {
       kind: "busy",
       title: "The playground could not start a session",
       detail:
-        "The playground could not start a session just now. Please try again in a few minutes.",
+        "The playground could not start a session just now. Please try again.",
       retryable: true,
       signIn: false,
     });

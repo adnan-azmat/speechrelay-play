@@ -7,7 +7,7 @@ export const REFUSED_RETRY_STOPPED =
   "Trying again has stopped after several refused attempts. Reload the page when you want to try again.";
 export const AT_CAPACITY_TITLE = "All sessions are busy";
 export const AT_CAPACITY_DETAIL =
-  "All sessions are busy right now. Please try again in a few minutes.";
+  "All sessions are busy right now, so this session was not started. Capacity is limited; please try again later.";
 
 export const SIGN_IN_TITLE = "Sign in to try the playground";
 export const SIGN_IN_DETAIL =
@@ -169,7 +169,7 @@ export function tokenFailure(
       kind: "busy",
       title: "The playground could not start a session",
       detail:
-        "The playground could not start a session just now. Please try again in a few minutes.",
+        "The playground could not start a session just now. Please try again.",
       retryable: true,
       signIn: false,
     };

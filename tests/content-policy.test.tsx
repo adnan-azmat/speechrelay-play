@@ -65,9 +65,14 @@ describe("before any button press", () => {
 });
 
 describe("fleet state copy", () => {
+  // Owner decision 2026-09-17 (#139): the fleet is started by hand and can stay
+  // full for a day, so at-capacity copy sets no timeframe and promises no wait.
   it("uses the owner-approved fleet-down and capacity detail", () => {
     expect(AT_CAPACITY_DETAIL).toBe(
-      "All sessions are busy right now. Please try again in a few minutes.",
+      "All sessions are busy right now, so this session was not started. Capacity is limited; please try again later.",
+    );
+    expect(siteCopy).not.toMatch(
+      /few minutes|shortly|\bsoon\b|\bwait\b|queue/i,
     );
     expect(FLEET_DOWN_DETAIL).toBe(
       "SpeechRelay's transcription fleet runs on demand, and it is stopped at the moment. Nothing is wrong with your microphone or your connection.",
