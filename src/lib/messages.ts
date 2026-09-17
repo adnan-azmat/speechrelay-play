@@ -5,6 +5,9 @@ export const FLEET_DOWN_COUNTED =
   "Your visit has been counted. That is how we decide when to keep the fleet running.";
 export const REFUSED_RETRY_STOPPED =
   "Trying again has stopped after several refused attempts. Reload the page when you want to try again.";
+// A failed or refused session can leave text on screen; the action that throws
+// it away says so, where "Try again" would hide the loss (#146).
+export const CLEAR_AND_START_OVER = "Clear transcript and start over";
 export const AT_CAPACITY_TITLE = "All sessions are busy";
 export const AT_CAPACITY_DETAIL =
   "All sessions are busy right now, so this session was not started. Capacity is limited; please try again later.";

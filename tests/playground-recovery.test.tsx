@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_PROCESSING_FAILURE,
+  CLEAR_AND_START_OVER,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
   SPEAKER_STATUS_LABEL,
@@ -300,6 +301,42 @@ describe("playground recovery", () => {
     handlers.onClose({ code: 1006 });
 
     expect(text(render())).toContain("partial words");
+  });
+
+  // #146: every way a session can end after producing text keeps Copy and
+  // Download, and the action that clears the text says so.
+  it.each([
+    ["a lost connection", { close: 1006 }],
+    ["a fleet roll", { drain: true, close: 1001 }],
+    ["an at-capacity refusal", { error: "overload" }],
+    ["an out-of-credit refusal", { error: 402 }],
+    ["a completed session", { completed: true }],
+  ] as const)("names the clearing action after %s", async (_, ending) => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    handlers?.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "earned words",
+    });
+    if ("drain" in ending) handlers?.onEvent({ type: "drain.notice" });
+    if ("error" in ending)
+      handlers?.onEvent({ type: "error", code: ending.error });
+    if ("completed" in ending) handlers?.onEvent({ type: "session.completed" });
+    if ("close" in ending) handlers?.onClose({ code: ending.close });
+    await settle();
+    const screen = render();
+
+    expect(text(screen)).toContain("earned words");
+    for (const label of ["Copy transcript", "Download transcript"])
+      expect(button(label)).toBeDefined();
+    expect(
+      find(screen, (element) => element.props?.children === "Try again"),
+    ).toBeUndefined();
+
+    await button(CLEAR_AND_START_OVER)?.props?.onClick?.({});
+    expect(text(render())).not.toContain("earned words");
+    expect(hooks.values[0]).toBe("idle");
   });
 
   it("never offers sign-in for an exhausted allowance", async () => {

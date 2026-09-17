@@ -68,8 +68,12 @@ test("announces phases, focuses a refusal and returns focus to Start", async ({
   ).toBeFocused();
   await expect(status).toHaveText("");
 
+  // The refused session had already transcribed a word, so the action names
+  // what it discards (#146).
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Clear transcript and start over" }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(start).toBeFocused();
   assertNoUnexpectedApiRequests();

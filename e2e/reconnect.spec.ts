@@ -27,8 +27,9 @@ test("starts a clean second session and ignores the old socket", async ({
   await seedTranscript(page);
   await page.evaluate(() => window.__closeSocketAt(0, 1006));
 
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page
+    .getByRole("button", { name: "Clear transcript and start over" })
+    .click();
   await expect(
     page.getByRole("button", { name: "Start microphone" }),
   ).toBeVisible();

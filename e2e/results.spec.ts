@@ -1,6 +1,50 @@
 import { expect, test } from "@playwright/test";
 import { openPlayground, seedTranscript } from "./fixtures";
 
+// #146: a session that ends after producing text, however it ends, leaves that
+// text with Copy and Download, and nothing labelled "Try again" throws it away.
+for (const [ending, heading] of [
+  ["close 1006", "Unable to continue"],
+  ["drain then close 1001", "Unable to continue"],
+  ["overload", "All sessions are busy"],
+  ["completed", "Session complete"],
+] as const) {
+  test(`keeps earned text recoverable after ${ending}`, async ({ page }) => {
+    const assertNoUnexpectedApiRequests = await openPlayground(page);
+    await seedTranscript(page);
+    await page.evaluate((ending) => {
+      if (ending === "overload")
+        window.__driveSocket({ type: "error", code: "overload" });
+      if (ending === "completed")
+        window.__driveSocket({ type: "session.completed" });
+      if (ending.startsWith("drain"))
+        window.__driveSocket({ type: "drain.notice" });
+      if (ending.includes("close"))
+        window.__closeSocketAt(0, ending.endsWith("1001") ? 1001 : 1006);
+    }, ending);
+
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByText("alpha transcript words")).toBeVisible();
+    for (const name of ["Copy transcript", "Download transcript"])
+      await expect(page.getByRole("button", { name })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
+      0,
+    );
+    expect(
+      await page.evaluate(() => localStorage.length + sessionStorage.length),
+    ).toBe(0);
+
+    await page
+      .getByRole("button", { name: "Clear transcript and start over" })
+      .click();
+    await expect(page.getByText("alpha transcript words")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Start microphone" }),
+    ).toBeVisible();
+    assertNoUnexpectedApiRequests();
+  });
+}
+
 test("copies the completed transcript locally", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: "http://127.0.0.1:3100",

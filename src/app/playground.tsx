@@ -16,6 +16,7 @@ import {
   AT_CAPACITY_TITLE,
   AUDIO_PROCESSING_FAILURE,
   AVAILABILITY_NOTE,
+  CLEAR_AND_START_OVER,
   DELAY_LABEL,
   DELAY_PENDING,
   EMPTY_TRANSCRIPT,
@@ -539,6 +540,7 @@ export default function Playground() {
   );
   const hasResults =
     Object.keys(transcript).length > 0 || visibleSpeakers.length > 0;
+  const clearLabel = hasResults ? CLEAR_AND_START_OVER : undefined;
   const transcriptText = () =>
     serializeTranscript(transcript, visibleSpeakers, quotaWarning);
   const copyTranscript = async () => {
@@ -644,6 +646,7 @@ export default function Playground() {
             action={
               refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
             }
+            actionLabel={clearLabel}
           />
         ) : null}
         {phase === "at capacity" ? (
@@ -659,6 +662,7 @@ export default function Playground() {
             action={
               refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
             }
+            actionLabel={clearLabel}
           />
         ) : null}
         {phase === "error" ? (
@@ -676,6 +680,7 @@ export default function Playground() {
                   ? undefined
                   : () => reset()
             }
+            actionLabel={clearLabel}
             followup={
               tokenFailureState?.retryable &&
               tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
@@ -690,7 +695,7 @@ export default function Playground() {
             title="Session complete"
             detail={message}
             action={() => reset()}
-            actionLabel={hasResults ? "Start over" : undefined}
+            actionLabel={clearLabel}
           />
         ) : null}
         {active ? (
