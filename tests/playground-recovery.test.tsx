@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REFUSED_RETRY_STOPPED, quotaWarningMessage } from "@/lib/messages";
+import {
+  PHASE_STATUS,
+  REFUSED_RETRY_STOPPED,
+  SPEAKER_STATUS_LABEL,
+  TRANSCRIPT_GAP,
+  quotaWarningMessage,
+} from "@/lib/messages";
 import { serializeTranscript } from "@/app/playground";
 
 const hooks = vi.hoisted(() => ({
@@ -204,6 +210,42 @@ describe("playground recovery", () => {
     handlers.onEvent({ type: "session.completed" });
 
     expect(text(render())).toContain("final words");
+  });
+
+  // #147: the phase and speaker-status names are the code's vocabulary; a
+  // visitor must read sentences instead, in every state of a normal session.
+  it("shows plain words, never internal state names, through a session", async () => {
+    const internal =
+      /requesting mic|\bidle\b|\bstreaming\b|\bfinishing\b|partial|\bworker\b|\bcandidate\b|\badmitted\b|\bsuppressed\b/i;
+    expect(text(render())).not.toMatch(internal);
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    handlers?.onEvent({
+      type: "speaker.update",
+      speaker: "speaker_0",
+      status: "admitted",
+    });
+    handlers?.onEvent({
+      type: "speaker.update",
+      speaker: "speaker_1",
+      status: "suppressed",
+    });
+    handlers?.onEvent({
+      type: "transcript.partial",
+      speaker: "speaker_0",
+      revision: 2,
+      stable_prefix_words: 3,
+      appended: ["words"],
+      open_word: "",
+    });
+    const streaming = text(render());
+
+    expect(streaming).not.toMatch(internal);
+    expect(streaming).toContain(PHASE_STATUS.streaming);
+    expect(streaming).toContain(SPEAKER_STATUS_LABEL.suppressed);
+    expect(streaming).toContain(TRANSCRIPT_GAP);
+    await button("Finish session")?.props?.onClick?.({});
+    expect(text(render())).toContain(PHASE_STATUS.finishing);
   });
 
   it("keeps an interrupted session transcript visible", async () => {

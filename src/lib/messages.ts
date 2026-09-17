@@ -27,6 +27,30 @@ export const HOW_IT_WORKS_AUDIO =
 export const AVAILABILITY_NOTE =
   "The playground has limited availability, so a session may be refused.";
 
+// What the status line says while a session can be started or is running. The
+// phase names are the code's; a visitor reads these sentences instead (#147).
+export const PHASE_STATUS = {
+  idle: "Press Start microphone when you are ready to talk.",
+  signedOut: "Sign in with Google or GitHub to start a session.",
+  "requesting mic":
+    "Waiting for you to allow microphone access in your browser.",
+  connecting: "Connecting to SpeechRelay.",
+  streaming: "Listening. Talk, and the transcript appears below.",
+  finishing: "Finishing the session and waiting for the final transcript.",
+};
+export const SPEAKER_STATUS_LABEL = {
+  candidate: "Voice detected",
+  admitted: "Has its own track",
+  suppressed: "Not given its own track",
+};
+export const DELAY_LABEL =
+  "Delay behind the speaker, observed in this session, in this browser:";
+export const DELAY_PENDING = "shown once your first words are transcribed";
+export const EMPTY_TRANSCRIPT =
+  "The transcript appears here once you start talking, with one lane for each speaker.";
+export const TRANSCRIPT_GAP =
+  "Some words were missed here; the final transcript will fill them in.";
+
 export function grantLimitMessage(): string {
   return "You have used all of today's playground sessions. Please try again tomorrow.";
 }

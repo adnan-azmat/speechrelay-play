@@ -15,15 +15,21 @@ import {
   AT_CAPACITY_DETAIL,
   AT_CAPACITY_TITLE,
   AVAILABILITY_NOTE,
+  DELAY_LABEL,
+  DELAY_PENDING,
+  EMPTY_TRANSCRIPT,
   FLEET_DOWN_COUNTED,
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
   HOW_IT_WORKS_AUDIO,
   HOW_IT_WORKS_STEPS,
+  PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
   SIGN_IN_ACTION,
   SIGN_IN_DETAIL,
   SIGN_IN_TITLE,
+  SPEAKER_STATUS_LABEL,
+  TRANSCRIPT_GAP,
   closeOutcome,
   quotaWarningMessage,
   terminalMessage,
@@ -612,7 +618,7 @@ export default function Playground() {
                   onClick={beginCapture}
                   disabled={phase !== "idle"}
                 >
-                  {phase === "idle" ? "Start microphone" : phase}
+                  Start microphone
                 </button>
               )}
               {phase === "streaming" || phase === "finishing" ? (
@@ -635,17 +641,17 @@ export default function Playground() {
                 </button>
               ) : null}
             </div>
-            <p className={styles.status}>Status: {phase}</p>
+            <p className={styles.status}>
+              {phase === "idle" && account.status === "signed out"
+                ? PHASE_STATUS.signedOut
+                : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
+            </p>
             <p className={styles.delay}>
-              Observed in this session, in this browser:{" "}
-              {lag === undefined
-                ? "waiting for partials"
-                : `${lag.toFixed(1)} s`}
+              {DELAY_LABEL}{" "}
+              {lag === undefined ? DELAY_PENDING : `${lag.toFixed(1)} s`}
             </p>
             {!hasResults ? (
-              <p className={styles.empty}>
-                Speaker lanes appear when the worker identifies them.
-              </p>
+              <p className={styles.empty}>{EMPTY_TRANSCRIPT}</p>
             ) : null}
           </>
         ) : null}
@@ -801,7 +807,7 @@ function Lane({
     <article className={styles.lane}>
       <header>
         <span>{speaker.replace("_", " ")}</span>
-        <small className={styles[status]}>{status}</small>
+        <small className={styles[status]}>{SPEAKER_STATUS_LABEL[status]}</small>
       </header>
       <p>
         {transcript?.committed.join(" ")}
@@ -811,9 +817,7 @@ function Lane({
             <em>{transcript.openWord}</em>
           </>
         ) : null}
-        {transcript?.gap ? (
-          <mark> A partial was missed; final text will fill this in.</mark>
-        ) : null}
+        {transcript?.gap ? <mark> {TRANSCRIPT_GAP}</mark> : null}
       </p>
     </article>
   );

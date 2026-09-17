@@ -83,6 +83,9 @@
 .lane header {
   display: flex;
   justify-content: space-between;
+}
+
+.lane header span {
   text-transform: capitalize;
 }
 
