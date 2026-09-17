@@ -281,6 +281,12 @@ It reports `Received: [Function anonymous]`; poll the awaited value.
 **An implicit ARIA role has no `role` attribute.**
 A `<section aria-labelledby>` is a region, but an xpath for `@role='region'` finds nothing; use Playwright's role engine.
 
+**Chromium's fake capture device beeps in short bursts.**
+A backing-off `expect.poll` on the level meter kept sampling between beeps and failed (#164); wait with `page.waitForFunction(..., { polling: "raf" })` and check the bars and their words in the same frame.
+
+**The playground unit tests mock React hooks by call order.**
+`tests/playground-*.test.tsx` read state as `hooks.values[0]` (phase) and `[1]` (message), and the lifecycle test runs `hooks.effects[0]`; add new `useState`, `useRef` and `useEffect` calls after the existing ones.
+
 **Playwright is pinned to `@playwright/test@1.61.1`.**
 Its chromium revision 1228 is cached on the host; bumping it needs a browser download.
 
