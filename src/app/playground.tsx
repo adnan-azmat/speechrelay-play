@@ -38,6 +38,10 @@ import {
   SIGN_IN_DETAIL,
   SIGN_IN_TITLE,
   SPEAKER_STATUS_LABEL,
+  JUMP_TO_LATEST,
+  OPEN_WORD_LEGEND,
+  OPEN_WORD_SAMPLE,
+  TRANSCRIPT_CORRECTED,
   TRANSCRIPT_GAP,
   TRANSCRIPT_HEADING,
   TRANSCRIPT_NOTE_PREFIX,
@@ -54,8 +58,11 @@ import { StreamSession, type SessionEvent } from "@/lib/session";
 import {
   applyFinal,
   applyPartial,
+  conversation,
+  emptyTranscript,
   observedLag,
   rollingAverage,
+  type ConversationItem,
   type TranscriptState,
 } from "@/lib/transcript";
 import styles from "./page.module.css";
@@ -85,22 +92,24 @@ const SILENCE_WARNING_MS = 5000;
 // full or stopped fleet stop offering "Try again" until the page is reloaded.
 const MAX_REFUSED_PRESSES = 3;
 
+// The copied and downloaded text follows the conversation in the order it was
+// spoken, with the same marks the screen shows (#161, #165).
 export function serializeTranscript(
   transcript: TranscriptState,
-  speakers: string[],
   quotaWarning: string,
 ): string {
-  const blocks = speakers.map((speaker) => {
-    const entry = transcript[speaker];
-    const words = [
-      ...(entry?.committed ?? []),
-      entry?.openWord ? `${entry.openWord} ${OPEN_WORD_NOTE}` : "",
+  const blocks = conversation(transcript).map((item) =>
+    [
+      speakerName(item.speaker),
+      [...item.words, item.openWord ? `${item.openWord} ${OPEN_WORD_NOTE}` : ""]
+        .filter(Boolean)
+        .join(" "),
+      item.gap ? `${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}` : "",
+      item.corrected ? `${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_CORRECTED}` : "",
     ]
       .filter(Boolean)
-      .join(" ");
-    const gap = entry?.gap ? `${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}` : "";
-    return [speakerName(speaker), words, gap].filter(Boolean).join("\n");
-  });
+      .join("\n"),
+  );
   return [...blocks, quotaWarning].filter(Boolean).join("\n\n");
 }
 
@@ -112,7 +121,8 @@ export default function Playground() {
   const [tokenFailureState, setTokenFailureState] =
     useState<TokenFailure | null>(null);
   const [tokenAttemptCount, setTokenAttemptCount] = useState(0);
-  const [transcript, setTranscript] = useState<TranscriptState>({});
+  const [transcript, setTranscript] =
+    useState<TranscriptState>(emptyTranscript);
   const [speakers, setSpeakers] = useState<Record<string, SpeakerStatus>>({});
   const [lag, setLag] = useState<number>();
   const [fleetState, setFleetState] = useState<FleetState>("unknown");
@@ -147,6 +157,11 @@ export default function Playground() {
   const levelTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(
     undefined,
   );
+  const conversationRef = useRef<HTMLDivElement>(null);
+  // Follow new text only while the reader is at the newest line; scrolling up
+  // to reread must not be undone by the next word (#165).
+  const followRef = useRef(true);
+  const [following, setFollowing] = useState(true);
 
   // The worklet delivers hundreds of frames a second; the meter keeps the
   // loudest peak between ticks and re-renders only on the tick.
@@ -246,6 +261,11 @@ export default function Playground() {
       finishButtonRef.current
     )?.focus();
   }, [phase]);
+
+  useEffect(() => {
+    const view = conversationRef.current;
+    if (view && followRef.current) view.scrollTop = view.scrollHeight;
+  }, [transcript]);
 
   const handleEvent = (event: SessionEvent) => {
     if (event.type === "session.accepted") {
@@ -514,7 +534,9 @@ export default function Playground() {
     const generation = generationRef.current;
     sessionRef.current?.dispose();
     sessionRef.current = undefined;
-    setTranscript({});
+    setTranscript(emptyTranscript());
+    followRef.current = true;
+    setFollowing(true);
     setSpeakers({});
     setLag(undefined);
     setQuotaWarning("");
@@ -547,14 +569,12 @@ export default function Playground() {
     reset(true);
     void beginCapture();
   };
-  const visibleSpeakers = Object.keys({ ...transcript, ...speakers }).filter(
-    (speaker) => /^speaker_[0-3]$/.test(speaker),
-  );
-  const hasResults =
-    Object.keys(transcript).length > 0 || visibleSpeakers.length > 0;
+  const visibleSpeakers = Object.keys({ ...transcript.speakers, ...speakers })
+    .filter((speaker) => /^speaker_[0-3]$/.test(speaker))
+    .sort();
+  const hasResults = visibleSpeakers.length > 0;
   const clearLabel = hasResults ? CLEAR_AND_START_OVER : undefined;
-  const transcriptText = () =>
-    serializeTranscript(transcript, visibleSpeakers, quotaWarning);
+  const transcriptText = () => serializeTranscript(transcript, quotaWarning);
   const copyTranscript = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
@@ -563,6 +583,19 @@ export default function Playground() {
     } catch {
       setResultNote(RESULT_COPY_UNAVAILABLE);
     }
+  };
+  const followConversation = () => {
+    const view = conversationRef.current;
+    if (!view) return;
+    const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 24;
+    followRef.current = atEnd;
+    setFollowing(atEnd);
+  };
+  const jumpToLatest = () => {
+    const view = conversationRef.current;
+    if (view) view.scrollTop = view.scrollHeight;
+    followRef.current = true;
+    setFollowing(true);
   };
   const downloadTranscript = () => {
     if (!URL.createObjectURL) {
@@ -783,16 +816,46 @@ export default function Playground() {
             {quotaWarning ? (
               <p className={styles.quotaWarning}>{quotaWarning}</p>
             ) : null}
-            <div className={styles.lanes}>
+            <ul className={styles.speakerKey} aria-label="Speakers">
               {visibleSpeakers.map((speaker) => (
-                <Lane
-                  key={speaker}
-                  speaker={speaker}
-                  status={speakers[speaker] ?? "candidate"}
-                  transcript={transcript[speaker]}
-                />
+                <li key={speaker} data-speaker={speakerIndex(speaker)}>
+                  <SpeakerMark speaker={speaker} />
+                  <span>{speakerName(speaker)}</span>
+                  <span className={styles[speakers[speaker] ?? "candidate"]}>
+                    {SPEAKER_STATUS_LABEL[speakers[speaker] ?? "candidate"]}
+                  </span>
+                </li>
               ))}
+            </ul>
+            <p className={styles.legend}>
+              <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
+              {OPEN_WORD_LEGEND}
+            </p>
+            {/* A focusable scroll area so keyboard users can scroll it. It is
+                not a live region: words are never read out as they arrive. */}
+            <div
+              ref={conversationRef}
+              className={styles.conversation}
+              role="region"
+              aria-label="Conversation"
+              tabIndex={0}
+              onScroll={followConversation}
+            >
+              <ol>
+                {conversation(transcript).map((item, index) => (
+                  <Turn key={index} item={item} />
+                ))}
+              </ol>
             </div>
+            {following ? null : (
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={jumpToLatest}
+              >
+                {JUMP_TO_LATEST}
+              </button>
+            )}
             <div className={styles.resultActions}>
               <button
                 type="button"
@@ -958,45 +1021,52 @@ function State({
     </div>
   );
 }
-function Lane({
-  speaker,
-  status,
-  transcript,
-}: {
-  speaker: string;
-  status: SpeakerStatus;
-  transcript: TranscriptState[string] | undefined;
-}) {
+const SPEAKER_MARKS = ["●", "■", "▲", "◆"];
+
+function speakerIndex(speaker: string): number {
+  return Number(speaker.slice("speaker_".length));
+}
+
+// A shape as well as a colour, so a speaker is never told apart by colour
+// alone; the name beside it is what assistive technology reads.
+function SpeakerMark({ speaker }: { speaker: string }) {
   return (
-    <section
-      className={styles.lane}
-      aria-labelledby={`${speaker}-name`}
-      aria-describedby={`${speaker}-status`}
-    >
-      <header>
-        <h3 id={`${speaker}-name`}>{speakerName(speaker)}</h3>
-        <p id={`${speaker}-status`} className={styles[status]}>
-          {SPEAKER_STATUS_LABEL[status]}
-        </p>
-      </header>
+    <span className={styles.mark} aria-hidden="true">
+      {SPEAKER_MARKS[speakerIndex(speaker)]}
+    </span>
+  );
+}
+
+function Turn({ item }: { item: ConversationItem }) {
+  return (
+    <li className={styles.turn} data-speaker={speakerIndex(item.speaker)}>
+      <h3>
+        <SpeakerMark speaker={item.speaker} />
+        {speakerName(item.speaker)}
+      </h3>
       <p>
-        {transcript?.committed.join(" ")}
-        {transcript?.openWord ? (
+        {item.words.join(" ")}
+        {item.openWord ? (
           <>
-            {" "}
+            {item.words.length ? " " : null}
             <span className={styles.openWord}>
-              {transcript.openWord}
+              {item.openWord}
               <span className={styles.srOnly}> {OPEN_WORD_NOTE}</span>
             </span>
           </>
         ) : null}
       </p>
-      {transcript?.gap ? (
-        <p className={styles.gap}>
-          <span className={styles.srOnly}>{TRANSCRIPT_NOTE_PREFIX} </span>
-          {TRANSCRIPT_GAP}
-        </p>
-      ) : null}
-    </section>
+      {item.gap ? <Note text={TRANSCRIPT_GAP} /> : null}
+      {item.corrected ? <Note text={TRANSCRIPT_CORRECTED} /> : null}
+    </li>
+  );
+}
+
+function Note({ text }: { text: string }) {
+  return (
+    <p className={styles.note}>
+      <span className={styles.srOnly}>{TRANSCRIPT_NOTE_PREFIX} </span>
+      {text}
+    </p>
   );
 }

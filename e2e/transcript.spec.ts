@@ -1,0 +1,147 @@
+import { expect, test, type Page } from "@playwright/test";
+import { acceptSession, openPlayground, startSession } from "./fixtures";
+
+// #165: the live transcript reads as a conversation, keeps its controls still
+// while text streams, and lets a reader scroll back without being pulled away.
+
+async function speak(page: Page, turns: number) {
+  await page.evaluate((turns) => {
+    const counts = [0, 0];
+    for (let turn = 0; turn < turns; turn += 1) {
+      const slot = turn % 2;
+      const words =
+        `turn ${turn} has a sentence long enough to wrap onto more than one line`.split(
+          " ",
+        );
+      window.__driveSocket({
+        type: "transcript.partial",
+        speaker: `speaker_${slot}`,
+        revision: counts[slot]! + 1,
+        stable_prefix_words: counts[slot]! * words.length,
+        appended: words,
+        open_word: "",
+      });
+      counts[slot]! += 1;
+    }
+  }, turns);
+}
+
+const view = (page: Page) => page.getByRole("region", { name: "Conversation" });
+
+test("follows new words, stays put when scrolled up, and jumps back", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await acceptSession(page);
+  await speak(page, 30);
+  await expect(page.getByText("turn 29 has")).toBeVisible();
+  const copy = page.getByRole("button", { name: "Copy transcript" });
+  const before = await copy.boundingBox();
+
+  // Turns alternate speakers in the order they arrived.
+  await expect(view(page).getByRole("listitem").nth(1)).toContainText(
+    /Speaker 2\s*turn 1 has/,
+  );
+
+  const atEnd = () =>
+    view(page).evaluate(
+      (element) =>
+        element.scrollHeight - element.scrollTop - element.clientHeight < 24,
+    );
+  await expect.poll(atEnd).toBe(true);
+
+  await page.evaluate(() => {
+    window.__driveSocket({
+      type: "transcript.partial",
+      speaker: "speaker_0",
+      revision: 16,
+      stable_prefix_words: 14 * 15,
+      appended: ["more"],
+      open_word: "",
+    });
+  });
+  await expect.poll(atEnd).toBe(true);
+  expect(await copy.boundingBox()).toEqual(before);
+
+  await view(page).evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  const jump = page.getByRole("button", { name: "Jump to latest words" });
+  await expect(jump).toBeVisible();
+  await page.evaluate(() => {
+    window.__driveSocket({
+      type: "transcript.partial",
+      speaker: "speaker_1",
+      revision: 16,
+      stable_prefix_words: 14 * 15,
+      appended: ["later"],
+      open_word: "",
+    });
+  });
+  await expect(view(page).getByText(/later$/)).toHaveCount(1);
+  expect(await view(page).evaluate((element) => element.scrollTop)).toBe(0);
+
+  await jump.click();
+  await expect.poll(atEnd).toBe(true);
+  await expect(jump).toHaveCount(0);
+  assertNoUnexpectedApiRequests();
+});
+
+test("keeps transcript lines to a readable measure at 1440px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await acceptSession(page);
+  await speak(page, 1);
+  const charactersPerLine = await view(page)
+    .locator("li p")
+    .first()
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.font = `${style.fontSize} ${style.fontFamily}`;
+      const sample = "the quick brown fox jumps over a lazy dog ";
+      const average = context.measureText(sample).width / sample.length;
+      return element.clientWidth / average;
+    });
+  expect(charactersPerLine).toBeLessThanOrEqual(90);
+  assertNoUnexpectedApiRequests();
+});
+
+test("marks unsettled words with a legend and moves nothing under reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await acceptSession(page);
+  await page.evaluate(() =>
+    window.__driveSocket({
+      type: "transcript.partial",
+      speaker: "speaker_0",
+      revision: 1,
+      stable_prefix_words: 0,
+      appended: ["settled"],
+      open_word: "unsett",
+    }),
+  );
+  await expect(
+    page.getByText("are still being transcribed and may change."),
+  ).toBeVisible();
+  const turn = view(page).getByRole("listitem").first();
+  await expect(turn).toContainText(
+    "unsett (last word still being transcribed)",
+  );
+  expect(
+    await turn.evaluate((element) => getComputedStyle(element).animationName),
+  ).toBe("none");
+  // The explanation is for screen readers; sighted readers have the legend.
+  const hidden = await turn
+    .getByText("(last word still being transcribed)")
+    .boundingBox();
+  expect(hidden?.width).toBeLessThanOrEqual(1);
+  assertNoUnexpectedApiRequests();
+});

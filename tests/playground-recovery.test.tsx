@@ -13,6 +13,7 @@ import {
   quotaWarningMessage,
 } from "@/lib/messages";
 import { serializeTranscript } from "@/app/playground";
+import { applyPartial, emptyTranscript } from "@/lib/transcript";
 
 const hooks = vi.hoisted(() => ({
   cursor: 0,
@@ -536,31 +537,32 @@ describe("playground recovery", () => {
     expect(text(render())).not.toContain(quotaWarningMessage(375));
   });
 
-  // #161: a copied or downloaded transcript marks the in-flight word and the
-  // missed-words note the way the screen does.
-  it("serialises speaker names, the in-flight word and a missed-words note", () => {
-    expect(
-      serializeTranscript(
-        {
-          speaker_0: {
-            committed: ["hello", "there"],
-            openWord: "friend",
-            revision: 1,
-            gap: false,
-          },
-          speaker_1: {
-            committed: ["second"],
-            openWord: "",
-            revision: 1,
-            gap: true,
-          },
-        },
-        ["speaker_0", "speaker_1"],
-        "",
-      ),
-    ).toBe(
-      `Speaker 1\nhello there friend ${OPEN_WORD_NOTE}\n\n` +
-        `Speaker 2\nsecond\n${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}`,
+  // #161 and #165: a copied or downloaded transcript follows the conversation
+  // in order and marks the in-flight word and notes the way the screen does.
+  it("serialises turns in order with the in-flight word and a missed-words note", () => {
+    const events = [
+      ["speaker_0", 1, 0, ["hello", "there"], ""],
+      ["speaker_1", 1, 0, ["second"], ""],
+      ["speaker_0", 2, 2, ["again"], "friend"],
+      ["speaker_1", 2, 5, ["lost"], ""],
+    ] as const;
+    const state = events.reduce(
+      (current, [speaker, revision, stable, appended, open]) =>
+        applyPartial(current, {
+          speaker,
+          revision,
+          stable_prefix_words: stable,
+          appended: [...appended],
+          open_word: open,
+          audio_end_s: 0,
+        }),
+      emptyTranscript(),
+    );
+
+    expect(serializeTranscript(state, "")).toBe(
+      "Speaker 1\nhello there\n\n" +
+        `Speaker 2\nsecond\n${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}\n\n` +
+        `Speaker 1\nagain friend ${OPEN_WORD_NOTE}`,
     );
   });
 });

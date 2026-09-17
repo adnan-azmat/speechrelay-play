@@ -91,7 +91,7 @@ export const DELAY_LABEL =
   "Delay behind the speaker, observed in this session, in this browser:";
 export const DELAY_PENDING = "shown once your first words are transcribed";
 export const EMPTY_TRANSCRIPT =
-  "The transcript appears here once you start talking, with one lane for each speaker.";
+  "The transcript appears here once you start talking, in the order people speak.";
 export const TRANSCRIPT_GAP =
   "Some words were missed here; the final transcript will fill them in.";
 // Screen readers and copied text cannot see italics or a highlight, so the
@@ -99,6 +99,11 @@ export const TRANSCRIPT_GAP =
 export const OPEN_WORD_NOTE = "(last word still being transcribed)";
 export const TRANSCRIPT_NOTE_PREFIX = "Note from SpeechRelay:";
 export const TRANSCRIPT_HEADING = "Transcript";
+export const OPEN_WORD_SAMPLE = "Slanted, underlined words";
+export const OPEN_WORD_LEGEND = "are still being transcribed and may change.";
+export const TRANSCRIPT_CORRECTED =
+  "The final transcript changed some of this speaker's earlier words.";
+export const JUMP_TO_LATEST = "Jump to latest words";
 export const RESULT_COPIED = "Transcript copied.";
 export const RESULT_COPY_UNAVAILABLE = "Copy is not available in this browser.";
 export const RESULT_DOWNLOAD_STARTED =

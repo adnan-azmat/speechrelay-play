@@ -51,21 +51,16 @@ test("keeps the final transcript visible after session completion", async ({
       text: "second speaker words",
     });
   });
-  // #161: each lane is a region named by its speaker's heading.
-  for (const [speaker, words] of [
-    ["Speaker 1", "first speaker words"],
-    ["Speaker 2", "second speaker words"],
-  ]) {
-    const lane = page.getByRole("region", { name: speaker });
-    await expect(
-      lane.getByRole("heading", { level: 3, name: speaker }),
-    ).toBeVisible();
-    await expect(lane).toContainText(words);
-  }
-
-  await page.evaluate(() =>
-    window.__driveSocket({ type: "session.completed" }),
-  );
+  // #161 and #165: each turn is headed by its speaker, in the order spoken.
+  const conversation = page.getByRole("region", { name: "Conversation" });
+  await expect(conversation.getByRole("heading", { level: 3 })).toHaveText([
+    "●Speaker 1",
+    "■Speaker 2",
+  ]);
+  await expect(conversation.getByRole("listitem")).toHaveText([
+    /Speaker 1\s*first speaker words/,
+    /Speaker 2\s*second speaker words/,
+  ]);
   await expect(page.getByText("first speaker words")).toBeVisible();
   await expect(page.getByText("second speaker words")).toBeVisible();
   assertNoUnexpectedApiRequests();
