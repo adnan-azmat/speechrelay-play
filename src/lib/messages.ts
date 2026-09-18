@@ -104,6 +104,18 @@ export const OPEN_WORD_LEGEND = "are still being transcribed and may change.";
 export const TRANSCRIPT_CORRECTED =
   "The final transcript changed some of this speaker's earlier words.";
 export const JUMP_TO_LATEST = "Jump to latest words";
+// What a session that stopped waiting for its final transcript says (#201). It
+// never claims the transcript is complete, because it is not known to be.
+export const FINISH_TIMEOUT_TITLE = "The final transcript did not arrive";
+export const FINISH_TIMEOUT_DETAIL =
+  "SpeechRelay stopped waiting for the final transcript, so this session is over. What was transcribed before then is below; copy or download it to keep it.";
+// Shown with the transcript whenever the session ended without SpeechRelay
+// confirming the final text, so every ending answers "is this all of it?".
+export const TRANSCRIPT_UNCONFIRMED =
+  "This session ended before SpeechRelay confirmed the final transcript, so what is below may not be everything that was said.";
+// Until session storage ships (#99), a transcript exists only in this tab.
+export const TRANSCRIPT_NOT_SAVED =
+  "Not saved. Copy or download this transcript before you leave.";
 export const RESULT_COPIED = "Transcript copied.";
 export const RESULT_COPY_UNAVAILABLE = "Copy is not available in this browser.";
 export const RESULT_DOWNLOAD_STARTED =

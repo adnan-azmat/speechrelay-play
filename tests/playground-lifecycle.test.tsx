@@ -91,13 +91,13 @@ type Element = {
   props?: { children?: unknown; onClick?: () => Promise<void> };
 };
 
-function findStartButton(node: unknown): Element | undefined {
+function findButton(node: unknown, label: string): Element | undefined {
   if (!node || typeof node !== "object") return undefined;
   const element = node as Element;
-  if (element.props?.children === "Start microphone") return element;
+  if (element.props?.children === label) return element;
   const children = element.props?.children;
   for (const child of Array.isArray(children) ? children : [children]) {
-    const match = findStartButton(child);
+    const match = findButton(child, label);
     if (match) return match;
   }
   return undefined;
@@ -105,7 +105,7 @@ function findStartButton(node: unknown): Element | undefined {
 
 async function startSession() {
   hooks.cursor = 0;
-  const startButton = findStartButton(Playground());
+  const startButton = findButton(Playground(), "Start microphone");
   expect(startButton?.props?.onClick).toBeTypeOf("function");
   await startButton?.props?.onClick?.();
 }
@@ -122,6 +122,7 @@ beforeEach(() => {
     json: async () => ({ token: "token", expires_at: "2099-01-01" }),
   }));
   vi.stubGlobal("navigator", {
+    clipboard: { writeText: async () => undefined },
     mediaDevices: {
       getUserMedia: async () => ({
         getTracks: () => [{ stop: () => undefined }],
@@ -165,5 +166,68 @@ describe("playground lifecycle", () => {
 
     expect(sessions[0]!.dispose).toHaveBeenCalledTimes(1);
     expect(hooks.values[0]).toBe(phase);
+  });
+});
+
+// #187: a transcript lives only in this tab, so leaving the page destroys it.
+// The guard is the browser's own leave prompt, and it must exist exactly while
+// there is text that has not been copied or downloaded.
+describe("the unsaved-transcript guard", () => {
+  const listeners: string[] = [];
+
+  /** Re-renders the page and runs its leave-guard effect, the last one. */
+  function runLeaveGuard() {
+    hooks.cursor = 0;
+    hooks.effects = [];
+    Playground();
+    return hooks.effects.at(-1)!.callback() as (() => void) | undefined;
+  }
+
+  beforeEach(() => {
+    listeners.length = 0;
+    vi.stubGlobal("window", {
+      addEventListener: (type: string) => listeners.push(type),
+      removeEventListener: (type: string) => {
+        listeners.splice(listeners.indexOf(type), 1);
+      },
+    });
+  });
+
+  it("is registered only while unsaved text exists", async () => {
+    await startSession();
+    const { handlers } = sessions[0]!;
+    handlers.onEvent({ type: "session.accepted" });
+
+    expect(runLeaveGuard()).toBeUndefined();
+    expect(listeners).toEqual([]);
+
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "alpha transcript words",
+    } as unknown as { type: string });
+    const cleanup = runLeaveGuard();
+    expect(listeners).toEqual(["beforeunload"]);
+
+    cleanup?.();
+    expect(listeners).toEqual([]);
+  });
+
+  it("goes away once the transcript has been copied", async () => {
+    await startSession();
+    const { handlers } = sessions[0]!;
+    handlers.onEvent({ type: "session.accepted" });
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "alpha transcript words",
+    } as unknown as { type: string });
+    expect(runLeaveGuard()).toBeTypeOf("function");
+
+    hooks.cursor = 0;
+    const copy = findButton(Playground(), "Copy transcript");
+    await copy?.props?.onClick?.();
+
+    expect(runLeaveGuard()).toBeUndefined();
   });
 });

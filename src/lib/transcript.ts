@@ -140,6 +140,13 @@ export function applyFinal(
   };
 }
 
+/** Whether any speaker has text worth keeping, settled or still in flight. */
+export function hasText(state: TranscriptState): boolean {
+  return Object.values(state.speakers).some(
+    (speaker) => speaker.committed.length > 0 || speaker.openWord !== "",
+  );
+}
+
 export type ConversationItem = {
   speaker: string;
   words: string[];

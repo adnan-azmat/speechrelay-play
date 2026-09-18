@@ -25,6 +25,19 @@ stopped before the microphone` — because the sign-in state never appears.
   Measured 2026-09-17: 1 failed, 2 passed. The account route itself is stubbed
   here; its real behaviour is tested in `speechrelay-control`.
 
+- **Removing the bound on `finishing`** in `stop` fails
+  `finishing.spec.ts` — `ends the session when the final transcript never
+arrives` — because the page stays on "Finishing the session" once the clock is
+  fast-forwarded past the bound. The same mutation fails
+  `tests/playground-terminal-state.test.tsx`; measured 2026-09-18: 1 failed,
+  4 passed there.
+- **Never marking a transcript as exported** fails
+  `tests/playground-lifecycle.test.tsx` — `goes away once the transcript has
+been copied` — because the leave guard stays registered after a copy. Measured
+  2026-09-18: 1 failed, 2 passed. `finishing.spec.ts` checks the same guard in
+  a real browser by recording `beforeunload` registration, which is the only
+  part of it a headless run can observe; the prompt itself is the browser's.
+
 Both mutations were typechecked clean before running, so each one really
 compiled. Note what the second gate does and does not prove: because `reset()`
 disposes the old session, the old socket's handlers are already detached by the

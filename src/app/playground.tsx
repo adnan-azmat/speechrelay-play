@@ -20,6 +20,8 @@ import {
   DELAY_LABEL,
   DELAY_PENDING,
   EMPTY_TRANSCRIPT,
+  FINISH_TIMEOUT_DETAIL,
+  FINISH_TIMEOUT_TITLE,
   FLEET_DOWN_COUNTED,
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
@@ -45,6 +47,8 @@ import {
   TRANSCRIPT_GAP,
   TRANSCRIPT_HEADING,
   TRANSCRIPT_NOTE_PREFIX,
+  TRANSCRIPT_NOT_SAVED,
+  TRANSCRIPT_UNCONFIRMED,
   closeOutcome,
   neverReached,
   microphoneFailure,
@@ -61,6 +65,7 @@ import {
   applyPartial,
   conversation,
   emptyTranscript,
+  hasText,
   observedLag,
   rollingAverage,
   type ConversationItem,
@@ -75,6 +80,7 @@ type Phase =
   | "streaming"
   | "finishing"
   | "done"
+  | "unconfirmed"
   | "sign in"
   | "error"
   | "not configured"
@@ -88,6 +94,12 @@ const LEVEL_TICK_MS = 100;
 // digital silence, which never lights the meter's first step (-60 dBFS). The
 // wait is long enough that an ordinary pause between sentences is not flagged.
 const SILENCE_WARNING_MS = 5000;
+// How long the page waits for `session.completed` after Finish before it says
+// so and stops (#201). The worker's own finalization is measured in seconds:
+// the worst figure recorded is 10.11 s p99, from burst input at four sessions
+// (dicon_serve/docs/AZURE_VALIDATION.md §7). Three times that leaves a slow but
+// working finalization room to arrive, and still ends a wait that never will.
+const FINISH_TIMEOUT_MS = 30_000;
 // Each press that reaches the worker spends a token, and a refused grant is
 // only released once its token expires (#154), so repeated presses against a
 // full or stopped fleet stop offering "Try again" until the page is reloaded.
@@ -169,6 +181,17 @@ export default function Playground() {
   // to reread must not be undone by the next word (#165).
   const followRef = useRef(true);
   const [following, setFollowing] = useState(true);
+  // Copy and download are the only ways a transcript outlives this tab, so the
+  // page warns before leaving until one of them has been used (#187).
+  const [exported, setExported] = useState(false);
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  // Whether the worker confirmed the final transcript. Every other ending has
+  // to say that what is on screen may not be all of it (#201).
+  const [completed, setCompleted] = useState(false);
+  // New hooks go below this line: tests/playground-*.test.tsx read state by
+  // call order, so inserting one above shifts every index they use.
 
   // The worklet delivers hundreds of frames a second; the meter keeps the
   // loudest peak between ticks and re-renders only on the tick.
@@ -183,6 +206,11 @@ export default function Playground() {
       setLevel(steps);
       setSilent(Date.now() - quietSinceRef.current >= SILENCE_WARNING_MS);
     }, LEVEL_TICK_MS);
+  };
+
+  const clearFinishTimeout = () => {
+    clearTimeout(finishTimerRef.current);
+    finishTimerRef.current = undefined;
   };
 
   const cleanupAudio = () => {
@@ -209,6 +237,7 @@ export default function Playground() {
       sessionRef.current?.dispose();
       sessionRef.current = undefined;
       tokenRef.current = undefined;
+      clearFinishTimeout();
       cleanupAudio();
     },
     [],
@@ -277,6 +306,18 @@ export default function Playground() {
     if (view && followRef.current) view.scrollTop = view.scrollHeight;
   }, [transcript]);
 
+  // Nothing is stored yet, so a transcript exists only in this tab and a
+  // reload or a closed tab destroys it. Until it has been copied or
+  // downloaded, the browser's own leave prompt is the last chance to keep it
+  // (#187). It goes away once storage ships with #99.
+  const unsaved = !exported && hasText(transcript);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
   const handleEvent = (event: SessionEvent) => {
     if (event.type === "session.accepted") {
       retryCountRef.current = 0;
@@ -329,6 +370,8 @@ export default function Playground() {
     }
     if (event.type === "session.completed") {
       terminalRef.current = true;
+      setCompleted(true);
+      clearFinishTimeout();
       cleanupAudio();
       setPhase("done");
       const dropped = sessionRef.current?.droppedAudioSamples ?? 0;
@@ -344,6 +387,7 @@ export default function Playground() {
     }
     if (event.type === "error") {
       refusedRef.current = true;
+      clearFinishTimeout();
       const code =
         typeof event.code === "number" ||
         event.code === "overload" ||
@@ -508,6 +552,7 @@ export default function Playground() {
         onClose: (event) => {
           if (generation !== generationRef.current) return;
           tokenRef.current = undefined;
+          clearFinishTimeout();
           cleanupAudio();
           // Reaching nothing at all is the fleet being stopped, not a dropped
           // connection (#200). It takes the same path as a fleet-down found
@@ -546,10 +591,23 @@ export default function Playground() {
     setPhase("finishing");
     sessionRef.current?.finish();
     cleanupAudio();
+    const generation = generationRef.current;
+    finishTimerRef.current = setTimeout(() => {
+      if (generation !== generationRef.current) return;
+      if (terminalRef.current || refusedRef.current) return;
+      // The socket is still open and simply silent, so drop it: a
+      // `session.completed` arriving later would contradict what the page has
+      // just told the visitor.
+      terminalRef.current = true;
+      sessionRef.current?.dispose();
+      setPhase("unconfirmed");
+      setMessage("");
+    }, FINISH_TIMEOUT_MS);
   };
   const cancel = () => {
     sessionRef.current?.cancel();
     sessionRef.current?.dispose();
+    clearFinishTimeout();
     cleanupAudio();
     terminalRef.current = true;
     setPhase("done");
@@ -561,7 +619,9 @@ export default function Playground() {
     const generation = generationRef.current;
     sessionRef.current?.dispose();
     sessionRef.current = undefined;
+    clearFinishTimeout();
     setTranscript(emptyTranscript());
+    setExported(false);
     followRef.current = true;
     setFollowing(true);
     setSpeakers({});
@@ -574,6 +634,7 @@ export default function Playground() {
     lagsRef.current = [];
     drainingRef.current = false;
     terminalRef.current = false;
+    setCompleted(false);
     refusedRef.current = false;
     if (!preserveAttemptCount) {
       retryCountRef.current = 0;
@@ -606,6 +667,7 @@ export default function Playground() {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
       await navigator.clipboard.writeText(transcriptText());
+      setExported(true);
       setResultNote({ text: RESULT_COPIED, failed: false });
     } catch {
       setResultNote({ text: RESULT_COPY_UNAVAILABLE, failed: true });
@@ -637,6 +699,7 @@ export default function Playground() {
     link.download = "speechrelay-transcript.txt";
     link.click();
     URL.revokeObjectURL(url);
+    setExported(true);
     setResultNote({ text: RESULT_DOWNLOAD_STARTED, failed: false });
   };
 
@@ -771,6 +834,15 @@ export default function Playground() {
             actionLabel={clearLabel}
           />
         ) : null}
+        {phase === "unconfirmed" ? (
+          <State
+            headingRef={stateHeadingRef}
+            title={FINISH_TIMEOUT_TITLE}
+            detail={FINISH_TIMEOUT_DETAIL}
+            action={() => reset()}
+            actionLabel={clearLabel}
+          />
+        ) : null}
         {active ? (
           <div className={styles.controls}>
             {/* Once audio flows, Finish takes the primary place: Start cannot
@@ -883,6 +955,16 @@ export default function Playground() {
                 {JUMP_TO_LATEST}
               </button>
             )}
+            {/* Every ending answers the same two questions here: is this all
+                of it, and how do I keep it (#201, #187). */}
+            {!active && !completed ? (
+              <p className={styles.transcriptNotice}>
+                {TRANSCRIPT_UNCONFIRMED}
+              </p>
+            ) : null}
+            {unsaved ? (
+              <p className={styles.transcriptNotice}>{TRANSCRIPT_NOT_SAVED}</p>
+            ) : null}
             <div className={styles.resultActions}>
               <button
                 type="button"

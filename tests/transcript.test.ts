@@ -4,6 +4,7 @@ import {
   applyPartial,
   conversation,
   emptyTranscript,
+  hasText,
   type TranscriptState,
 } from "@/lib/transcript";
 
@@ -153,6 +154,20 @@ describe("conversation order", () => {
       ["speaker_1", "hello"],
     ]);
     expect(conversation(after)[0]?.corrected).toBe(true);
+  });
+
+  // What decides whether leaving the page would lose something (#187): a word
+  // still in flight is text the visitor can see and would miss.
+  it("counts an in-flight word as text worth keeping", () => {
+    expect(hasText(emptyTranscript())).toBe(false);
+    expect(
+      hasText(
+        applyPartial(
+          emptyTranscript(),
+          partial({ appended: [], open_word: "wh" }),
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("shows a speaker with only an in-flight word or a gap at the end", () => {

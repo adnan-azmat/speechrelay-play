@@ -19,7 +19,29 @@ declare global {
     __closeSocketAt: (index: number, code: number) => void;
     __playwrightTracks: MediaStreamTrack[];
     __getUserMediaCalls: number;
+    __leaveGuardRegistered: boolean;
   }
+}
+
+/**
+ * Records whether a `beforeunload` listener is registered. The browser's leave
+ * prompt itself cannot be observed in a headless run, so the guard's presence
+ * is what the test can check (#187).
+ */
+export async function trackLeaveGuard(page: Page) {
+  await page.addInitScript(() => {
+    window.__leaveGuardRegistered = false;
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    window.addEventListener = ((type: string, ...rest: unknown[]) => {
+      if (type === "beforeunload") window.__leaveGuardRegistered = true;
+      return (add as (...args: unknown[]) => void)(type, ...rest);
+    }) as typeof window.addEventListener;
+    window.removeEventListener = ((type: string, ...rest: unknown[]) => {
+      if (type === "beforeunload") window.__leaveGuardRegistered = false;
+      return (remove as (...args: unknown[]) => void)(type, ...rest);
+    }) as typeof window.removeEventListener;
+  });
 }
 
 export async function installFakeSocket(page: Page) {

@@ -71,6 +71,7 @@ vi.mock("@/lib/session", () => ({
     sendCreate() {}
     finish() {}
     cancel() {}
+    dispose() {}
   },
 }));
 
@@ -80,21 +81,29 @@ type Element = {
   props?: { children?: unknown; onClick?: () => Promise<void> };
 };
 
-function findStartButton(node: unknown): Element | undefined {
+function findButton(node: unknown, label: string): Element | undefined {
   if (!node || typeof node !== "object") return undefined;
   const element = node as Element;
-  if (element.props?.children === "Start microphone") return element;
+  if (element.props?.children === label) return element;
   const children = element.props?.children;
   for (const child of Array.isArray(children) ? children : [children]) {
-    const match = findStartButton(child);
+    const match = findButton(child, label);
     if (match) return match;
   }
   return undefined;
 }
 
+/** Re-renders the page and presses the named button. */
+function press(label: string) {
+  hooks.cursor = 0;
+  const button = findButton(Playground(), label);
+  expect(button?.props?.onClick).toBeTypeOf("function");
+  return button!.props!.onClick!();
+}
+
 async function startSession() {
   hooks.cursor = 0;
-  const startButton = findStartButton(Playground());
+  const startButton = findButton(Playground(), "Start microphone");
   expect(startButton?.props?.onClick).toBeTypeOf("function");
   await startButton?.props?.onClick?.();
   return sessions[0]!.handlers;
@@ -144,7 +153,10 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("playground terminal session state", () => {
   it("keeps the completed outcome when a later socket error fires", async () => {
@@ -168,6 +180,39 @@ describe("playground terminal session state", () => {
     expect(screen()).toEqual({
       phase: "error",
       message: "This account is out of credit.",
+    });
+  });
+
+  // #201: a worker that accepts stream.end and then says nothing left the page
+  // on "Finishing the session" forever, with Finish disabled and no way out.
+  it("stops waiting when the final transcript never arrives", async () => {
+    vi.useFakeTimers();
+    const handlers = await startSession();
+    handlers.onEvent({ type: "session.accepted" });
+
+    await press("Finish session");
+    expect(screen().phase).toBe("finishing");
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(screen().phase).toBe("unconfirmed");
+  });
+
+  it("keeps waiting until the bound, and stops waiting once completed", async () => {
+    vi.useFakeTimers();
+    const handlers = await startSession();
+    handlers.onEvent({ type: "session.accepted" });
+    await press("Finish session");
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(screen().phase).toBe("finishing");
+
+    handlers.onEvent({ type: "session.completed" });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(screen()).toEqual({
+      phase: "done",
+      message: "Final transcript received.",
     });
   });
 
