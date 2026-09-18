@@ -19,7 +19,7 @@ button,
 main a {
   display: inline-block;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   background: var(--color-accent);
   color: var(--color-accent-ink);
   font: inherit;

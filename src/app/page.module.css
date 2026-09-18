@@ -101,9 +101,18 @@
   margin-top: 1.5rem;
 }
 
-.quotaWarning,
+/* The session is running out: a caution about what is about to happen. */
+.quotaWarning {
+  color: var(--color-danger);
+}
+
+/* One line reports the result of a copy or a download, and it used to be red
+   whichever way the click went, so "Transcript copied" read as a failure. */
 .resultNote {
-  color: var(--color-highlight);
+  color: var(--color-success);
+}
+.resultNoteFailed {
+  color: var(--color-danger);
 }
 
 .resultActions {
@@ -159,7 +168,7 @@
 
 .speakerKey li > span:last-child {
   padding: 0.1rem 0.5rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--control-radius);
   font-size: var(--text-xs);
 }
 
@@ -235,9 +244,9 @@
   display: inline-block;
   margin-top: var(--space-2);
   padding: 0.15rem 0.4rem;
-  border-radius: 4px;
-  background: var(--color-highlight);
-  color: var(--color-highlight-ink);
+  border-radius: var(--control-radius);
+  background: var(--color-info);
+  color: var(--color-info-ink);
   font-size: var(--text-sm);
 }
 
@@ -263,13 +272,13 @@
 }
 
 .admitted {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+  background: var(--color-success);
+  color: var(--color-success-ink);
 }
 
 .suppressed {
-  background: var(--color-highlight);
-  color: var(--color-highlight-ink);
+  background: var(--color-danger);
+  color: var(--color-danger-ink);
 }
 
 .empty {

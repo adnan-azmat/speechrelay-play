@@ -129,7 +129,13 @@ export default function Playground() {
   const [fleetDownCounted, setFleetDownCounted] = useState(false);
   const [refusedPresses, setRefusedPresses] = useState(0);
   const [quotaWarning, setQuotaWarning] = useState("");
-  const [resultNote, setResultNote] = useState("");
+  // The note reports the outcome of a copy or a download, so it carries
+  // whether that worked: one red line for both answers told a visitor their
+  // successful copy had failed.
+  const [resultNote, setResultNote] = useState<{
+    text: string;
+    failed: boolean;
+  }>({ text: "", failed: false });
   const tokenRef = useRef<string | undefined>(undefined);
   const sessionRef = useRef<StreamSession | undefined>(undefined);
   const streamRef = useRef<MediaStream | undefined>(undefined);
@@ -540,7 +546,7 @@ export default function Playground() {
     setSpeakers({});
     setLag(undefined);
     setQuotaWarning("");
-    setResultNote("");
+    setResultNote({ text: "", failed: false });
     setTokenFailureState(null);
     setFailure(null);
     sentSecondsRef.current = 0;
@@ -579,9 +585,9 @@ export default function Playground() {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
       await navigator.clipboard.writeText(transcriptText());
-      setResultNote(RESULT_COPIED);
+      setResultNote({ text: RESULT_COPIED, failed: false });
     } catch {
-      setResultNote(RESULT_COPY_UNAVAILABLE);
+      setResultNote({ text: RESULT_COPY_UNAVAILABLE, failed: true });
     }
   };
   const followConversation = () => {
@@ -599,7 +605,7 @@ export default function Playground() {
   };
   const downloadTranscript = () => {
     if (!URL.createObjectURL) {
-      setResultNote(RESULT_DOWNLOAD_UNAVAILABLE);
+      setResultNote({ text: RESULT_DOWNLOAD_UNAVAILABLE, failed: true });
       return;
     }
     const url = URL.createObjectURL(
@@ -610,7 +616,7 @@ export default function Playground() {
     link.download = "speechrelay-transcript.txt";
     link.click();
     URL.revokeObjectURL(url);
-    setResultNote(RESULT_DOWNLOAD_STARTED);
+    setResultNote({ text: RESULT_DOWNLOAD_STARTED, failed: false });
   };
 
   const active = (
@@ -874,8 +880,13 @@ export default function Playground() {
             </div>
             {/* Mounted with the results so a note set by a later click is
                 announced; the lanes stay outside it. */}
-            <p role="status" className={styles.resultNote}>
-              {resultNote}
+            <p
+              role="status"
+              className={
+                resultNote.failed ? styles.resultNoteFailed : styles.resultNote
+              }
+            >
+              {resultNote.text}
             </p>
           </section>
         ) : null}

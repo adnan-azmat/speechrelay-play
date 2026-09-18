@@ -1,14 +1,31 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { SiteFooter, SiteHeader } from "@/design/site-chrome";
+import { SITES } from "@/design/sites";
+import { socialMetadata } from "@/design/social";
 // Tokens define custom properties, base consumes them, and globals must come last.
 import "@/design/tokens.css";
 import "@/design/base.css";
 import "./globals.css";
 
+// The one place this app's own origin is written down is the shared site list.
+const ORIGIN = SITES.find((site) => site.id === "play")!.href;
+const TITLE = "SpeechRelay playground";
+const DESCRIPTION =
+  "A registration-gated multi-talker transcription playground.";
+
 export const metadata: Metadata = {
-  title: "SpeechRelay playground",
-  description: "A registration-gated multi-talker transcription playground.",
+  metadataBase: new URL(ORIGIN),
+  title: TITLE,
+  description: DESCRIPTION,
+  // The playground link is the one most likely to be shared, so it carries a
+  // card rather than arriving as a blank rectangle (#152).
+  ...socialMetadata({
+    origin: ORIGIN,
+    path: "/",
+    title: TITLE,
+    description: DESCRIPTION,
+  }),
 };
 
 // The playground is an app surface, so it takes the identity's ink mode; the
