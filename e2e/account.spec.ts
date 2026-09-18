@@ -99,3 +99,19 @@ test("a visitor who signed out after the page loaded is stopped before the micro
   expect(await page.evaluate(() => window.__getUserMediaCalls)).toBe(0);
   assertNoUnexpectedApiRequests();
 });
+
+test("an unavailable account check keeps Start primary", async ({ page }) => {
+  await installFakeSocket(page);
+  const assertNoUnexpectedApiRequests = await stubApi(page, {}, [{}]);
+  await page.goto("/");
+
+  const gate = page.getByRole("region", { name: "Sign in" });
+  await expect(gate).toContainText("could not check whether you are signed in");
+  const signInLink = gate.getByRole("link", signIn);
+  await expect(signInLink).toBeVisible();
+  await expect(signInLink).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(
+    page.getByRole("button", { name: "Start microphone" }),
+  ).toBeVisible();
+  assertNoUnexpectedApiRequests();
+});

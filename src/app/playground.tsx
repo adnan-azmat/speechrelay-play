@@ -26,7 +26,6 @@ import {
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
   HOW_IT_WORKS_AUDIO,
-  HOW_IT_WORKS_STEPS,
   LEVEL_QUIET,
   LEVEL_SOUND,
   OPEN_WORD_NOTE,
@@ -60,6 +59,7 @@ import {
   type TokenFailure,
 } from "@/lib/messages";
 import { StreamSession, type SessionEvent } from "@/lib/session";
+import { RecordedTranscriptReplay } from "@/design/transcript-replay";
 import {
   applyFinal,
   applyPartial,
@@ -717,14 +717,15 @@ export default function Playground() {
   return (
     <div className={styles.main}>
       <section className={styles.card}>
-        <p className={styles.eyebrow}>SpeechRelay / playground</p>
         <h1>Hear the conversation take shape.</h1>
         <p className={styles.intro}>
-          Use your microphone to explore multi-talker transcription. Words
-          settle a moment behind the speaker while the session separates voices.
+          Sign in with Google or GitHub to explore multi-talker transcription.
+          Words settle a moment behind the speaker while the session separates
+          voices.
         </p>
-        <HowItWorks />
-        <SpeakerLimitNotice />
+        <p className={styles.preflight}>
+          This playground handles two speakers per session. {HOW_IT_WORKS_AUDIO}
+        </p>
         {phase === "not configured" ? (
           <State
             headingRef={stateHeadingRef}
@@ -853,6 +854,7 @@ export default function Playground() {
               <button
                 ref={startButtonRef}
                 type="button"
+                className={styles.primary}
                 onClick={beginCapture}
                 disabled={phase !== "idle"}
                 aria-describedby="playground-status"
@@ -864,6 +866,7 @@ export default function Playground() {
               <button
                 ref={finishButtonRef}
                 type="button"
+                className={styles.primary}
                 onClick={stop}
                 disabled={phase === "finishing"}
               >
@@ -873,7 +876,7 @@ export default function Playground() {
             {phase === "streaming" ? (
               <button
                 type="button"
-                className={styles.linkButton}
+                className={styles.textButton}
                 onClick={cancel}
               >
                 Stop without final transcript
@@ -881,6 +884,9 @@ export default function Playground() {
             ) : null}
           </div>
         ) : null}
+        <RecordedTranscriptReplay className={styles.replay} />
+        <HowItWorks />
+        <SpeakerLimitNotice />
         {phase === "streaming" ? <LevelMeter level={level} /> : null}
         {/* Always mounted: a live region inserted together with its text is
             often not announced. Result cards take focus instead, and
@@ -1002,12 +1008,10 @@ export function HowItWorks() {
   return (
     <section className={styles.howItWorks} aria-labelledby="how-it-works-title">
       <h2 id="how-it-works-title">How it works</h2>
-      <ol>
-        {HOW_IT_WORKS_STEPS.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
-      <p>{HOW_IT_WORKS_AUDIO}</p>
+      <p>
+        Sign in, allow microphone access, talk with one other person, then
+        finish the session to keep the transcript.
+      </p>
       <p>{AVAILABILITY_NOTE}</p>
     </section>
   );
@@ -1039,7 +1043,14 @@ function AccountStatus({ account }: { account: Account }) {
             ? "You are not signed in. A free account is needed to start a session."
             : "We could not check whether you are signed in."}
         </p>
-        <a href={signInUrl(appOrigin)}>{SIGN_IN_ACTION}</a>
+        <a
+          className={
+            account.status === "signed out" ? styles.primary : styles.secondary
+          }
+          href={signInUrl(appOrigin)}
+        >
+          {SIGN_IN_ACTION}
+        </a>
       </section>
     );
   }
@@ -1083,7 +1094,9 @@ export function SpeakerLimitNotice() {
       <p>Four-speaker sessions are coming as a paid upgrade.</p>
       {config.apiWaitlistUrl ? (
         <p>
-          <a href={config.apiWaitlistUrl}>Join the API waitlist</a>
+          <a className={styles.secondary} href={config.apiWaitlistUrl}>
+            Join the API waitlist
+          </a>
         </p>
       ) : null}
     </section>
@@ -1116,14 +1129,23 @@ function State({
       </h2>
       <p>{detail}</p>
       {followup ? <p>{followup}</p> : null}
-      {link ? <a href={link.href}>{link.label}</a> : null}
+      {link ? (
+        <a
+          className={action ? styles.secondary : styles.primary}
+          href={link.href}
+        >
+          {link.label}
+        </a>
+      ) : null}
       {waitlist && config.apiWaitlistUrl ? (
         <p>
-          <a href={config.apiWaitlistUrl}>Join the API waitlist</a>
+          <a className={styles.secondary} href={config.apiWaitlistUrl}>
+            Join the API waitlist
+          </a>
         </p>
       ) : null}
       {action ? (
-        <button type="button" onClick={action}>
+        <button className={styles.primary} type="button" onClick={action}>
           {actionLabel}
         </button>
       ) : null}

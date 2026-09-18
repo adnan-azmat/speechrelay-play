@@ -11,6 +11,7 @@ import {
   FLEET_DOWN_COUNTED,
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
+  HOW_IT_WORKS_AUDIO,
 } from "@/lib/messages";
 import { textOf } from "./helpers/html";
 
@@ -61,6 +62,21 @@ describe("before any button press", () => {
     expect(text.indexOf("Sign in with Google or GitHub")).toBeLessThan(
       text.indexOf("Start microphone"),
     );
+    expect(text.indexOf("two speakers per session")).toBeLessThan(
+      text.indexOf("Start microphone"),
+    );
+    expect(text.indexOf(HOW_IT_WORKS_AUDIO)).toBeLessThan(
+      text.indexOf("Start microphone"),
+    );
+  });
+
+  it("puts the recorded working surface ahead of the longer explanation", () => {
+    const text = textOf(pageHtml);
+    expect(text).toContain("Recorded example");
+    expect(text.indexOf("Recorded example")).toBeLessThan(
+      text.indexOf("How it works"),
+    );
+    expect(pageHtml).not.toMatch(/<ol\b/);
   });
 });
 

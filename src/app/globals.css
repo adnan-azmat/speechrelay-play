@@ -14,19 +14,16 @@ h1 {
   line-height: 1;
 }
 
-/* Scope links to main so the shared chrome remains plain navigation. */
-button,
-main a {
-  display: inline-block;
-  border: 0;
+button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  border: 1px solid transparent;
   border-radius: var(--control-radius);
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+  background: transparent;
+  color: inherit;
   font: inherit;
-  font-weight: 700;
-  padding: 0.75rem 1rem;
   cursor: pointer;
-  text-decoration: none;
 }
 
 button:disabled {
