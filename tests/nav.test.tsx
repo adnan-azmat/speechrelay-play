@@ -26,7 +26,7 @@ describe("site navigation", () => {
     // the footer lists them too, so a reader who reaches the bottom of the
     // page has a way on other than the back button.
     expect(renderedSiteHrefs).toEqual([
-      "https://speechrelay.online",
+      "https://www.speechrelay.online",
       ...liveHrefs,
       ...liveHrefs,
     ]);
