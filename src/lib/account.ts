@@ -1,6 +1,14 @@
 export type Account =
   | { status: "checking" }
-  | { status: "signed in"; name: string | null; provider: string | null }
+  | {
+      status: "signed in";
+      name: string | null;
+      provider: string | null;
+      /** Free allowance left, in seconds. null when there is no figure to
+          show: an unlimited account, or a control plane that could not read
+          the ledger. It never means zero (#197). */
+      remainingSeconds: number | null;
+    }
   | { status: "signed out" }
   | { status: "unknown" };
 
@@ -28,6 +36,7 @@ export async function fetchAccount(
       signed_in?: unknown;
       name?: unknown;
       provider?: unknown;
+      remaining_seconds?: unknown;
     };
     if (body.signed_in === false) return { status: "signed out" };
     if (body.signed_in !== true) return { status: "unknown" };
@@ -35,6 +44,11 @@ export async function fetchAccount(
       status: "signed in",
       name: typeof body.name === "string" && body.name ? body.name : null,
       provider: typeof body.provider === "string" ? body.provider : null,
+      remainingSeconds:
+        typeof body.remaining_seconds === "number" &&
+        Number.isFinite(body.remaining_seconds)
+          ? Math.max(0, body.remaining_seconds)
+          : null,
     };
   } catch {
     // Not knowing is not the same as signed out: the token request still decides.
@@ -60,4 +74,15 @@ export function signInUrl(appOrigin: string): string {
 
 export function signOutUrl(appOrigin: string, returnTo: string): string {
   return `${appOrigin}/api/auth/signout?${new URLSearchParams({ callbackUrl: returnTo })}`;
+}
+
+/**
+ * The allowance in words a person uses, rounded DOWN to the minute so the page
+ * never promises more time than the gate will grant. Under a minute it says so
+ * rather than rounding to "0 minutes", which reads as nothing left.
+ */
+export function remainingLabel(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return "less than a minute of free playground time left";
+  return `about ${minutes} ${minutes === 1 ? "minute" : "minutes"} of free playground time left`;
 }

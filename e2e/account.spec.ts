@@ -26,12 +26,21 @@ test("a signed-out visitor is told to sign in and never asked for the microphone
   await expect(
     page.getByRole("heading", { name: "How it works" }),
   ).toBeVisible();
-  const account = page.getByRole("region", { name: "Account" });
-  await expect(account).toContainText("You are not signed in.");
-  await expect(account.getByRole("link", signIn)).toHaveAttribute(
+  // The gate stays on the page, beside the control it gates (#129); who you
+  // are moved to the header (#185), and a signed-out visitor has no identity
+  // to show there, only the route.
+  const gate = page.getByRole("region", { name: "Sign in" });
+  await expect(gate).toContainText("You are not signed in.");
+  await expect(gate.getByRole("link", signIn)).toHaveAttribute(
     "href",
     `${appOrigin}/playground`,
   );
+  const header = page.getByRole("navigation", { name: "Account" });
+  await expect(header.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    `${appOrigin}/playground`,
+  );
+  await expect(header).not.toContainText("Sign out");
   await expect(
     page.getByRole("button", { name: "Start microphone" }),
   ).toHaveCount(0);
@@ -44,10 +53,11 @@ test("a signed-in visitor sees their account and starts with one click", async (
   page,
 }) => {
   const assertNoUnexpectedApiRequests = await openPlayground(page);
-  const account = page.getByRole("region", { name: "Account" });
-  await expect(account).toContainText("Signed in with GitHub as Ada.");
+  // Identity is in the shared header now, in the same place on all four sites.
+  const account = page.getByRole("navigation", { name: "Account" });
+  await expect(account).toContainText("Ada");
   await expect(
-    account.getByRole("link", { name: "Your dashboard" }),
+    account.getByRole("link", { name: "Dashboard" }),
   ).toHaveAttribute("href", `${appOrigin}/dashboard`);
   const signOut = new URL(
     (await account
@@ -74,8 +84,8 @@ test("a visitor who signed out after the page loaded is stopped before the micro
     SIGNED_OUT,
   ]);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Account" })).toContainText(
-    "Signed in",
+  await expect(page.getByRole("navigation", { name: "Account" })).toContainText(
+    "Ada",
   );
 
   await page.getByRole("button", { name: "Start microphone" }).click();

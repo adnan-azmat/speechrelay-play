@@ -22,8 +22,12 @@ describe("site navigation", () => {
       SITES.some((site) => site.href === href),
     );
 
+    // The lock-up, then the header's surfaces, then the footer's: since #185
+    // the footer lists them too, so a reader who reaches the bottom of the
+    // page has a way on other than the back button.
     expect(renderedSiteHrefs).toEqual([
       "https://speechrelay.online",
+      ...liveHrefs,
       ...liveHrefs,
     ]);
     for (const site of SITES.filter((site) => !site.live))

@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
-  accountLabel,
   fetchAccount,
+  remainingLabel,
   signInUrl,
-  signOutUrl,
   type Account,
 } from "@/lib/account";
 import { LEVEL_STEPS, PcmResampler, levelSteps, peakLevel } from "@/lib/audio";
+import { publishAccount } from "@/lib/account-store";
 import { config, isConfigured } from "@/lib/config";
 import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
 import {
@@ -231,7 +231,11 @@ export default function Playground() {
     const appOrigin = config.appOrigin!;
     let mounted = true;
     void fetchAccount(appOrigin).then((nextAccount) => {
-      if (mounted) setAccount(nextAccount);
+      if (mounted) {
+        setAccount(nextAccount);
+        publishAccount(nextAccount);
+        publishAccount(nextAccount);
+      }
     });
     const checkFleet = async () => {
       const nextFleetState = await fetchFleetStatus(appOrigin);
@@ -379,6 +383,7 @@ export default function Playground() {
     if (generation !== generationRef.current) return;
     setFleetState(nextFleetState);
     setAccount(nextAccount);
+    publishAccount(nextAccount);
     if (nextFleetState === "down") {
       await showFleetDown(generation);
       return;
@@ -461,7 +466,10 @@ export default function Playground() {
         }
         const failure = tokenFailure(response.status, code);
         cleanupAudio();
-        if (failure?.kind === "auth") setAccount({ status: "signed out" });
+        if (failure?.kind === "auth") {
+          setAccount({ status: "signed out" });
+          publishAccount({ status: "signed out" });
+        }
         if (failure) {
           setTokenFailureState(failure);
           setPhase(failure.signIn ? "sign in" : "error");
@@ -910,42 +918,37 @@ export function HowItWorks() {
   );
 }
 
+/**
+ * What this visitor must do before a session can start, and what they have
+ * left — nothing about who they are. Identity moved to the site header (#185),
+ * where it is the same on all four sites; what stays here is the gate on the
+ * action, which #129 requires to be visible before the microphone is asked
+ * for, and the remaining allowance (#197), which belongs next to the decision
+ * to spend it.
+ */
 function AccountStatus({ account }: { account: Account }) {
   const appOrigin = config.appOrigin;
   if (!appOrigin) return null;
-  return (
-    <section className={styles.account} aria-label="Account">
-      {account.status === "checking" ? (
-        <p>Checking whether you are signed in.</p>
-      ) : null}
-      {account.status === "signed in" ? (
-        <>
-          <p>{accountLabel(account)}</p>
-          <p className={styles.accountLinks}>
-            <a className={styles.secondary} href={`${appOrigin}/dashboard`}>
-              Your dashboard
-            </a>
-            <a
-              className={styles.linkButton}
-              href={signOutUrl(appOrigin, window.location.origin)}
-            >
-              Sign out
-            </a>
-          </p>
-        </>
-      ) : null}
-      {account.status === "signed out" || account.status === "unknown" ? (
-        <>
-          <p>
-            {account.status === "signed out"
-              ? "You are not signed in. A free account is needed to start a session."
-              : "We could not check whether you are signed in."}
-          </p>
-          <a href={signInUrl(appOrigin)}>{SIGN_IN_ACTION}</a>
-        </>
-      ) : null}
-    </section>
-  );
+  if (account.status === "signed in") {
+    return account.remainingSeconds === null ? null : (
+      <p className={styles.account}>
+        {remainingLabel(account.remainingSeconds)}
+      </p>
+    );
+  }
+  if (account.status === "signed out" || account.status === "unknown") {
+    return (
+      <section className={styles.account} aria-label="Sign in">
+        <p>
+          {account.status === "signed out"
+            ? "You are not signed in. A free account is needed to start a session."
+            : "We could not check whether you are signed in."}
+        </p>
+        <a href={signInUrl(appOrigin)}>{SIGN_IN_ACTION}</a>
+      </section>
+    );
+  }
+  return null;
 }
 
 function LevelMeter({ level }: { level: number }) {

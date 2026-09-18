@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { SiteFooter, SiteHeader } from "@/design/site-chrome";
+import { HeaderAccount } from "./header-account";
 import { SITES } from "@/design/sites";
 import { socialMetadata } from "@/design/social";
 // Tokens define custom properties, base consumes them, and globals must come last.
@@ -36,9 +37,9 @@ export default function RootLayout({
   return (
     <html lang="en" data-mode="ink">
       <body>
-        <SiteHeader current="play" />
+        <SiteHeader current="play" account={<HeaderAccount />} />
         <main id="main">{children}</main>
-        <SiteFooter />
+        <SiteFooter current="play" />
       </body>
     </html>
   );

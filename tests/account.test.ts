@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   accountLabel,
   fetchAccount,
+  remainingLabel,
   signInUrl,
   signOutUrl,
 } from "@/lib/account";
@@ -9,6 +10,42 @@ import {
 const appOrigin = "https://app.example.test";
 const answer = (body: string, status = 200) =>
   vi.fn().mockResolvedValue(new Response(body, { status }));
+
+describe("the free allowance (#197)", () => {
+  const read = async (body: string) =>
+    await fetchAccount(appOrigin, answer(body));
+
+  it("reads the figure the control plane reports", async () => {
+    expect(
+      await read(
+        '{"signed_in":true,"name":"Ada","provider":"github","remaining_seconds":930}',
+      ),
+    ).toMatchObject({ remainingSeconds: 930 });
+  });
+
+  it("treats anything that is not a number as no figure to show", async () => {
+    // An unlimited account, or a ledger the control plane could not read. The
+    // page must then say nothing rather than claim the allowance is spent.
+    for (const body of [
+      '{"signed_in":true,"remaining_seconds":null}',
+      '{"signed_in":true,"remaining_seconds":"lots"}',
+      '{"signed_in":true}',
+    ]) {
+      expect(await read(body)).toMatchObject({ remainingSeconds: null });
+    }
+  });
+
+  it("rounds down to the minute, so it never promises time the gate refuses", () => {
+    // 119 seconds is one minute and 59 seconds: saying "about 2 minutes" would
+    // offer more than issuance will clamp to.
+    expect(remainingLabel(119)).toContain("about 1 minute of");
+    expect(remainingLabel(930)).toContain("about 15 minutes of");
+    // Under a minute says so: "0 minutes" reads as nothing left, and there is
+    // still a session's worth of seconds here.
+    expect(remainingLabel(40)).toContain("less than a minute");
+    expect(remainingLabel(0)).toContain("less than a minute");
+  });
+});
 
 describe("fetchAccount", () => {
   it("sends the dashboard cookie and never caches the answer", async () => {
@@ -28,7 +65,15 @@ describe("fetchAccount", () => {
         appOrigin,
         answer('{"signed_in":true,"name":"Ada","provider":"github"}'),
       ),
-    ).toEqual({ status: "signed in", name: "Ada", provider: "github" });
+    ).toEqual({
+      status: "signed in",
+      name: "Ada",
+      provider: "github",
+      // Absent from this response, and absent is not zero: a control plane
+      // that cannot read the allowance must not make the page say none is
+      // left (#197).
+      remainingSeconds: null,
+    });
   });
 
   // Treating a failed check as signed out would hide Start from a signed-in
