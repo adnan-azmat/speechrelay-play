@@ -25,6 +25,13 @@ type SessionHandlers = {
 export class StreamSession {
   private socket: WebSocket;
   private accepted = false;
+
+  /** Whether the worker ever answered `session.accepted`. A close before that
+      means the worker was never reached, which is a different thing to tell a
+      visitor than a connection that dropped mid-session (#200). */
+  get wasAccepted(): boolean {
+    return this.accepted;
+  }
   private audioBuffer = new Int16Array();
   private droppedSamples = 0;
   private disposed = false;

@@ -150,6 +150,24 @@ export type CloseOutcome = { phase: ClosePhase; message: string } | null;
  * a close that overwrote it replaced "all sessions are busy" with a generic
  * "the session ended", which is why `refused` short-circuits here.
  */
+/**
+ * Whether this close means the worker was never reached at all (#200).
+ *
+ * 1006 is an abnormal closure with no close frame, which is what a browser
+ * reports both when the service is not running and when a live connection
+ * drops. The two are told apart by whether the worker ever answered
+ * `session.accepted`: before that, nothing was reached, and saying "connection
+ * lost" blames the visitor's network for a fleet that is switched off.
+ */
+export function neverReached(
+  code: number,
+  accepted: boolean,
+  state: { terminal: boolean; refused: boolean },
+): boolean {
+  if (state.terminal || state.refused) return false;
+  return code === 1006 && !accepted;
+}
+
 export function closeOutcome(
   code: number,
   draining: boolean,

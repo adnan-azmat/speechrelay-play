@@ -4,6 +4,7 @@ import {
   AUDIO_PROCESSING_FAILURE,
   microphoneFailure,
   closeOutcome,
+  neverReached,
   grantLimitMessage,
   quotaWarningMessage,
   terminalMessage,
@@ -55,6 +56,37 @@ describe("grantLimitMessage", () => {
   it("explains that today's playground session limit is used", () => {
     expect(grantLimitMessage()).toBe(
       "You have used all of today's playground sessions. Please try again tomorrow.",
+    );
+  });
+});
+
+describe("neverReached (#200)", () => {
+  const open = { terminal: false, refused: false };
+
+  it("reads a 1006 before acceptance as the worker never being reached", () => {
+    // What the owner hit on 2026-09-18 with the fleet stopped: the page said
+    // "Connection lost", blaming their network for a service switched off.
+    expect(neverReached(1006, false, open)).toBe(true);
+  });
+
+  it("leaves a 1006 during a live session as a lost connection", () => {
+    // Accepted means the worker answered, so something really did drop.
+    expect(neverReached(1006, true, open)).toBe(false);
+  });
+
+  it("claims nothing when the close carries its own reason", () => {
+    // 1013 is capacity and 1001 is a drain; both say what happened already.
+    for (const code of [1000, 1001, 1013, 401, 403]) {
+      expect(neverReached(code, false, open), String(code)).toBe(false);
+    }
+  });
+
+  it("changes nothing after a refusal or a completed session", () => {
+    expect(neverReached(1006, false, { terminal: false, refused: true })).toBe(
+      false,
+    );
+    expect(neverReached(1006, false, { terminal: true, refused: false })).toBe(
+      false,
     );
   });
 });

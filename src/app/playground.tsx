@@ -46,6 +46,7 @@ import {
   TRANSCRIPT_HEADING,
   TRANSCRIPT_NOTE_PREFIX,
   closeOutcome,
+  neverReached,
   microphoneFailure,
   quotaWarningMessage,
   speakerName,
@@ -233,7 +234,6 @@ export default function Playground() {
     void fetchAccount(appOrigin).then((nextAccount) => {
       if (mounted) {
         setAccount(nextAccount);
-        publishAccount(nextAccount);
         publishAccount(nextAccount);
       }
     });
@@ -509,6 +509,19 @@ export default function Playground() {
           if (generation !== generationRef.current) return;
           tokenRef.current = undefined;
           cleanupAudio();
+          // Reaching nothing at all is the fleet being stopped, not a dropped
+          // connection (#200). It takes the same path as a fleet-down found
+          // before the attempt, so the visit is counted and "Try again" stops
+          // offering itself after several refusals.
+          if (
+            neverReached(event.code, sessionRef.current?.wasAccepted ?? false, {
+              terminal: terminalRef.current,
+              refused: refusedRef.current,
+            })
+          ) {
+            void showFleetDown(generation);
+            return;
+          }
           const outcome = closeOutcome(event.code, drainingRef.current, {
             terminal: terminalRef.current,
             refused: refusedRef.current,
