@@ -48,16 +48,17 @@ centrally.
 
 ## Checks
 
-| command             | proves                                                            |
-| ------------------- | ----------------------------------------------------------------- |
-| `pnpm format:check` | Prettier formatting, Markdown included (gate only, never rewrite) |
-| `pnpm lint`         | ESLint over `src`, `tests`, config                                |
-| `pnpm typecheck`    | `tsc --noEmit`                                                    |
-| `pnpm test`         | Vitest fast tier                                                  |
-| `pnpm build`        | production build                                                  |
-| `pnpm test:e2e`     | Playwright browser journeys in Chromium (a separate CI job)       |
-| `pnpm doctor`       | read-only readiness report (`scripts/session-doctor.mjs`)         |
-| `pnpm text-hygiene` | changed-file gate for a missing final newline; never rewrites     |
+| command             | proves                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm format:check` | Prettier formatting, Markdown included (gate only, never rewrite)                                  |
+| `pnpm lint`         | ESLint over `src`, `tests`, config                                                                 |
+| `pnpm typecheck`    | `tsc --noEmit`                                                                                     |
+| `pnpm test`         | Vitest fast tier                                                                                   |
+| `pnpm build`        | production build                                                                                   |
+| `pnpm test:e2e`     | Playwright browser journeys in Chromium (a separate CI job)                                        |
+| `pnpm doctor`       | read-only readiness report (`scripts/session-doctor.mjs`)                                          |
+| `pnpm text-hygiene` | changed-file gate for a missing final newline; never rewrites                                      |
+| `pnpm check-bundle` | first-load JavaScript per prerendered route against the committed budget; needs `pnpm build` first |
 
 `pnpm test:e2e` verifies UI and state-machine behaviour against a scripted fake
 WebSocket (`e2e/fixtures.ts`), not live worker connectivity: no real worker,
