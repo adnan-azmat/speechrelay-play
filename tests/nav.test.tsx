@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import RootLayout from "@/app/layout";
 import Page from "@/app/page";
-import { SITES } from "@/design/sites";
+import { DESTINATIONS, LEGAL_LINKS, SITES } from "@/design/sites";
 
 // The site nav resolves the route while prerendering; this test has no router,
 // so it names the playground's own route, "/", where its link is the current
@@ -19,24 +19,26 @@ const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map(
 );
 
 describe("site navigation", () => {
-  it("renders exactly the live site links", () => {
-    const liveHrefs = SITES.filter((site) => site.live).map(
-      (site) => site.href,
-    );
-    const renderedSiteHrefs = hrefs.filter((href) =>
-      SITES.some((site) => site.href === href),
-    );
-
-    // The lock-up, then the header's surfaces, then the footer's: since #185
-    // the footer lists them too, so a reader who reaches the bottom of the
-    // page has a way on other than the back button.
-    expect(renderedSiteHrefs).toEqual([
+  it("renders the product destinations in the header and the footer, and no dead link", () => {
+    const destinations = DESTINATIONS.map((destination) => destination.href);
+    // The lock-up, then the header's destinations, then the footer's: since
+    // #185 the footer lists them too, so a reader who reaches the bottom of
+    // the page has a way on other than the back button.
+    expect(hrefs.filter((href) => destinations.includes(href))).toEqual([
       "https://www.speechrelay.online",
-      ...liveHrefs,
-      ...liveHrefs,
+      ...destinations,
+      ...destinations,
     ]);
     for (const site of SITES.filter((site) => !site.live))
       expect(hrefs, `unexpected link to ${site.href}`).not.toContain(site.href);
+    // The dashboard is access now, carried by the account slot, not a
+    // destination (#179); a signed-out visitor still gets /signin.
+    const app = SITES.find((site) => site.id === "app");
+    expect(hrefs).not.toContain(app?.href);
+  });
+
+  it("links the legal pages on the canonical marketing host (#177)", () => {
+    for (const link of LEGAL_LINKS) expect(hrefs).toContain(link.href);
   });
 
   it("marks the playground and provides a working skip target", () => {
