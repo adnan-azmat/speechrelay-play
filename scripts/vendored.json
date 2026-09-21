@@ -1,7 +1,7 @@
 {
   "supplier": {
     "repository": "speechrelay-www",
-    "revision": "93e250bdaf61a7bda8cffbb95e400b6316513ee3"
+    "revision": "66a3a77c3b782c2378d63922844f602443470d15"
   },
   "files": {
     "check-text-hygiene.mjs": "79d44496cf55c76485d14ad8bf837de86d18ad25d07803126f1ed30a3d14ac0d",

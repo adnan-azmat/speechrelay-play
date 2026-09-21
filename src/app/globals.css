@@ -1,17 +1,13 @@
 * {
   box-sizing: border-box;
 }
-/* --measure is a prose measure; the playground is not prose. */
-main {
-  width: min(100% - 2rem, 1100px);
-  margin: 0 auto;
-}
 
+/* The page column and the heading scale come from the shared design system:
+   ink surfaces take --layout-wide, and h1 takes the display step. Only the
+   playground's own narrow headline measure and margin live here. */
 h1 {
-  font-size: clamp(2.1rem, 7vw, 4rem);
   max-width: 620px;
-  margin: 0.3rem 0 1rem;
-  line-height: 1;
+  margin: var(--space-1) 0 var(--space-4);
 }
 
 button {
