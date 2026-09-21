@@ -5,6 +5,7 @@ import {
   openPlayground,
   startSession,
 } from "./fixtures";
+import { PHASE_STATUS } from "../src/lib/messages";
 
 test("keeps the final transcript visible after session completion", async ({
   page,
@@ -63,5 +64,31 @@ test("keeps the final transcript visible after session completion", async ({
   ]);
   await expect(page.getByText("first speaker words")).toBeVisible();
   await expect(page.getByText("second speaker words")).toBeVisible();
+  assertNoUnexpectedApiRequests();
+});
+
+// #174: the status line said "Connecting to SpeechRelay" while the page was
+// still checking sign-in and availability. Holding the availability check
+// open makes the order observable in a real browser.
+test("says what it is checking before it says it is connecting", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await page.route("**/api/playground/status", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: '{"fleet":"up"}',
+    });
+  });
+  const status = page.locator("#playground-status");
+  const start = page.getByRole("button", { name: "Start microphone" });
+
+  await start.click();
+  await expect(status).toHaveText(PHASE_STATUS.checking);
+  await expect(start).toBeDisabled();
+
+  await expect(status).toHaveText(PHASE_STATUS.connecting);
   assertNoUnexpectedApiRequests();
 });

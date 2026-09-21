@@ -35,6 +35,8 @@ export const AVAILABILITY_NOTE =
 export const PHASE_STATUS = {
   idle: "When you press Start microphone, your browser asks to use your microphone so SpeechRelay can hear the conversation.",
   signedOut: "Sign in with Google or GitHub to start a session.",
+  checking:
+    "Checking that you are signed in and that the playground is available.",
   "requesting mic":
     "Waiting for you to allow microphone access in your browser.",
   connecting: "Connecting to SpeechRelay.",

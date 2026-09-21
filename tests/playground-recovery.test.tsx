@@ -261,6 +261,30 @@ describe("playground recovery", () => {
     expect(text(render())).toContain(PHASE_STATUS.finishing);
   });
 
+  // #174: pressing Start used to say "Connecting to SpeechRelay" while the
+  // page was still checking sign-in and fleet availability. The checks get
+  // their own wording, and "connecting" waits for the token request.
+  it("says what it is checking before it says it is connecting", async () => {
+    const start = button("Start microphone");
+    expect(start?.props?.onClick).toBeTypeOf("function");
+    const pending = start?.props?.onClick?.();
+    const checking = render();
+
+    expect(text(checking)).toContain(PHASE_STATUS.checking);
+    expect(text(checking)).not.toContain(PHASE_STATUS.connecting);
+    expect(
+      find(
+        checking,
+        (element) => element.props?.children === "Start microphone",
+      )?.props?.disabled,
+    ).toBe(true);
+
+    await pending;
+    const connecting = render();
+    expect(text(connecting)).toContain(PHASE_STATUS.connecting);
+    expect(text(connecting)).not.toContain(PHASE_STATUS.checking);
+  });
+
   // #164: a worklet failure happens after the microphone was granted, so it
   // must not send the visitor to check their permissions.
   it.each([

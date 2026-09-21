@@ -76,6 +76,7 @@ import styles from "./page.module.css";
 
 type Phase =
   | "idle"
+  | "checking"
   | "requesting mic"
   | "connecting"
   | "streaming"
@@ -463,8 +464,10 @@ export default function Playground() {
     const generation = generationRef.current;
     const appOrigin = config.appOrigin!;
     // Leave "idle" before awaiting: the Start button is disabled on any other
-    // phase, and the fleet probe can take a couple of seconds.
-    setPhase("connecting");
+    // phase, and the checks can take a couple of seconds. The status line names
+    // what is being checked, and "connecting" is held back until the token
+    // request is actually under way (#174).
+    setPhase("checking");
     setMessage("");
     setTokenFailureState(null);
     // Ask again rather than trusting the check made on load: the visitor may
@@ -774,6 +777,7 @@ export default function Playground() {
   const active = (
     [
       "idle",
+      "checking",
       "requesting mic",
       "connecting",
       "streaming",
