@@ -10,6 +10,8 @@ import {
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
   RESULT_COPY_UNAVAILABLE,
+  SESSION_LENGTH_LABEL,
+  SESSION_STATE_LISTENING,
   SPEAKER_STATUS_LABEL,
   TRANSCRIPT_GAP,
   TRANSCRIPT_NOTE_PREFIX,
@@ -349,6 +351,29 @@ describe("playground recovery", () => {
 
     expect(screen).toContain("Final transcript received.");
     expect(screen).not.toContain(NO_SPEECH_TITLE);
+  });
+
+  // #188: while a session runs, the page shows what state it is in and for
+  // how long; the duration freezes into the result summary on Finish.
+  it("shows the listening state and elapsed time while streaming", async () => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    const screen = render();
+
+    expect(text(screen)).toContain(SESSION_STATE_LISTENING);
+    expect(
+      find(screen, (element) => element.props?.children === "00:00"),
+    ).toBeDefined();
+  });
+
+  it("freezes the session length into the result summary on Finish", async () => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    await button("Finish session")?.props?.onClick?.({});
+    handlers?.onEvent({ type: "session.completed" });
+    const screen = text(render());
+
+    expect(screen).toContain(`${SESSION_LENGTH_LABEL} 00:00`);
   });
 
   // #164: a worklet failure happens after the microphone was granted, so it

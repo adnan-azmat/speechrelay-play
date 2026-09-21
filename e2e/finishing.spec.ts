@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { openPlayground, seedTranscript, trackLeaveGuard } from "./fixtures";
 import {
+  DELAY_LABEL,
   FINISH_TIMEOUT_TITLE,
+  SESSION_DETAILS_LABEL,
+  SESSION_LENGTH_LABEL,
+  SESSION_STATE_LISTENING,
   TRANSCRIPT_NOT_SAVED,
   TRANSCRIPT_UNCONFIRMED,
 } from "../src/lib/messages";
@@ -53,6 +57,37 @@ test("keeps its ordinary ending when the final transcript arrives", async ({
     page.getByRole("heading", { name: "Session complete" }),
   ).toBeVisible();
   await expect(page.getByText(TRANSCRIPT_UNCONFIRMED)).toHaveCount(0);
+  assertNoUnexpectedApiRequests();
+});
+
+// #188: the strip is the running session's visible state, its clock is not a
+// live region, the observed delay is behind a disclosure, and the duration
+// freezes into the result summary.
+test("shows the listening state and elapsed time, and freezes it on Finish", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await seedTranscript(page);
+
+  await expect(
+    page.getByText(SESSION_STATE_LISTENING, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("00:00", { exact: true })).toBeVisible();
+  await expect(page.locator("#playground-status")).not.toContainText("00:00");
+
+  await expect(page.getByText(DELAY_LABEL)).toBeHidden();
+  await page.getByText(SESSION_DETAILS_LABEL).click();
+  await expect(page.getByText(DELAY_LABEL)).toBeVisible();
+
+  await page.clock.fastForward(65_000);
+  await expect(page.getByText("01:05", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Finish session" }).click();
+  await page.evaluate(() =>
+    window.__driveSocket({ type: "session.completed" }),
+  );
+  await expect(page.getByText(`${SESSION_LENGTH_LABEL} 01:05`)).toBeVisible();
   assertNoUnexpectedApiRequests();
 });
 

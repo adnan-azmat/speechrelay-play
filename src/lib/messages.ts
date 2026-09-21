@@ -92,6 +92,20 @@ export const SPEAKER_STATUS_LABEL = {
 export const DELAY_LABEL =
   "Delay behind the speaker, observed in this session, in this browser:";
 export const DELAY_PENDING = "shown once your first words are transcribed";
+// The live-session strip (#188): a short state word, the elapsed time from the
+// local clock, and the level meter as supporting evidence. The long silent
+// explanation stays in the announced status line.
+export const SESSION_STATE_LISTENING = "Listening";
+export const SESSION_STATE_NO_SOUND = "No sound reaching SpeechRelay";
+export const SESSION_DETAILS_LABEL = "Session details";
+export const SESSION_LENGTH_LABEL = "Session length:";
+
+/** A duration as mm:ss. Minutes are not capped: a long session shows 123:45. */
+export function formatDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
 export const EMPTY_TRANSCRIPT =
   "The transcript appears here once you start talking, in the order people speak.";
 export const TRANSCRIPT_GAP =

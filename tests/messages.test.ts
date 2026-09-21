@@ -4,6 +4,7 @@ import {
   AUDIO_PROCESSING_FAILURE,
   microphoneFailure,
   closeOutcome,
+  formatDuration,
   neverReached,
   grantLimitMessage,
   quotaWarningMessage,
@@ -49,6 +50,20 @@ describe("terminalMessage", () => {
       );
       expect(message.endsWith(`(Code ${code}.)`)).toBe(true);
     }
+  });
+});
+
+describe("formatDuration (#188)", () => {
+  it("renders mm:ss with both parts padded", () => {
+    expect(formatDuration(0)).toBe("00:00");
+    expect(formatDuration(5)).toBe("00:05");
+    expect(formatDuration(65)).toBe("01:05");
+    expect(formatDuration(3600)).toBe("60:00");
+  });
+
+  it("floors a fraction of a second and never goes negative", () => {
+    expect(formatDuration(65.9)).toBe("01:05");
+    expect(formatDuration(-3)).toBe("00:00");
   });
 });
 

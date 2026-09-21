@@ -81,6 +81,42 @@
   font-weight: 400;
 }
 
+/* The running session's visible state: what is happening, for how long, and
+   the meter as evidence. A rule above and below carries the structure, so no
+   card is needed. */
+.sessionStrip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin: var(--space-4) 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.sessionState {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+/* Data, not prose: the clock takes the mono face and does not reflow as it
+   counts. */
+.sessionTimer {
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The observed delay is optional detail of the running session, not its
+   headline. */
+.details {
+  margin-top: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
 .level {
   display: flex;
   align-items: center;

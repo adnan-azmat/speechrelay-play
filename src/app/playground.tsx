@@ -41,6 +41,10 @@ import {
   RESULT_COPY_UNAVAILABLE,
   RESULT_DOWNLOAD_STARTED,
   RESULT_DOWNLOAD_UNAVAILABLE,
+  SESSION_DETAILS_LABEL,
+  SESSION_LENGTH_LABEL,
+  SESSION_STATE_LISTENING,
+  SESSION_STATE_NO_SOUND,
   SIGN_IN_ACTION,
   SIGN_IN_DETAIL,
   SIGN_IN_TITLE,
@@ -56,6 +60,7 @@ import {
   TRANSCRIPT_TRIMMED,
   TRANSCRIPT_UNCONFIRMED,
   closeOutcome,
+  formatDuration,
   neverReached,
   microphoneFailure,
   quotaWarningMessage,
@@ -250,6 +255,17 @@ export default function Playground() {
   // its answer is recorded as state for the render.
   const receivedWordsRef = useRef(false);
   const [noSpeech, setNoSpeech] = useState(false);
+  // The strip's timer follows the local clock, so it does not drift with the
+  // interval that wakes it. The start time is cleared by reset and read only
+  // in handlers (#188).
+  const startedAtRef = useRef<number | undefined>(undefined);
+  const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(
+    undefined,
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [durationSeconds, setDurationSeconds] = useState<number | undefined>(
+    undefined,
+  );
 
   // The worklet delivers hundreds of frames a second; the meter keeps the
   // loudest peak between ticks and re-renders only on the tick.
@@ -271,9 +287,21 @@ export default function Playground() {
     finishTimerRef.current = undefined;
   };
 
+  const startElapsedTimer = () => {
+    clearInterval(elapsedTimerRef.current);
+    startedAtRef.current = Date.now();
+    setElapsedSeconds(0);
+    elapsedTimerRef.current = setInterval(() => {
+      if (startedAtRef.current === undefined) return;
+      setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000));
+    }, 1000);
+  };
+
   const cleanupAudio = () => {
     clearInterval(levelTimerRef.current);
     levelTimerRef.current = undefined;
+    clearInterval(elapsedTimerRef.current);
+    elapsedTimerRef.current = undefined;
     setLevel(0);
     setSilent(false);
     sourceRef.current?.disconnect();
@@ -381,6 +409,7 @@ export default function Playground() {
       retryCountRef.current = 0;
       setTokenAttemptCount(0);
       setRefusedPresses(0);
+      startElapsedTimer();
       setPhase("streaming");
     }
     if (event.type === "speaker.update" && typeof event.speaker === "string") {
@@ -673,6 +702,12 @@ export default function Playground() {
 
   const stop = () => {
     setPhase("finishing");
+    // Freeze the elapsed time here; cleanup below stops the timer, and the
+    // result summary carries the number (#188).
+    if (startedAtRef.current !== undefined)
+      setDurationSeconds(
+        Math.floor((Date.now() - startedAtRef.current) / 1000),
+      );
     const node = nodeRef.current;
     if (node && typeof node.port?.postMessage === "function") {
       // Ask the worklet to send its partial block, then end the stream from the
@@ -727,6 +762,11 @@ export default function Playground() {
     setCompleted(false);
     receivedWordsRef.current = false;
     setNoSpeech(false);
+    clearInterval(elapsedTimerRef.current);
+    elapsedTimerRef.current = undefined;
+    startedAtRef.current = undefined;
+    setElapsedSeconds(0);
+    setDurationSeconds(undefined);
     refusedRef.current = false;
     if (!preserveAttemptCount) {
       retryCountRef.current = 0;
@@ -754,6 +794,10 @@ export default function Playground() {
     .sort();
   const hasResults = visibleSpeakers.length > 0;
   const clearLabel = hasResults ? CLEAR_AND_START_OVER : undefined;
+  const durationLabel =
+    durationSeconds === undefined
+      ? undefined
+      : `${SESSION_LENGTH_LABEL} ${formatDuration(durationSeconds)}`;
   const transcriptText = () => serializeTranscript(transcript, quotaWarning);
   const { items: visibleTurns, trimmed: transcriptTrimmed } =
     visibleConversation(transcript);
@@ -926,6 +970,7 @@ export default function Playground() {
             headingRef={stateHeadingRef}
             title={noSpeech ? NO_SPEECH_TITLE : "Session complete"}
             detail={message}
+            followup={durationLabel}
             action={() => reset()}
             actionLabel={clearLabel}
           />
@@ -935,6 +980,7 @@ export default function Playground() {
             headingRef={stateHeadingRef}
             title={FINISH_TIMEOUT_TITLE}
             detail={FINISH_TIMEOUT_DETAIL}
+            followup={durationLabel}
             action={() => reset()}
             actionLabel={clearLabel}
           />
@@ -982,12 +1028,28 @@ export default function Playground() {
         <RecordedTranscriptReplay className={styles.replay} />
         <HowItWorks />
         <SpeakerLimitNotice />
-        {phase === "streaming" ? <LevelMeter level={level} /> : null}
+        {phase === "streaming" ? (
+          <SessionStrip
+            level={level}
+            silent={silent}
+            elapsedSeconds={elapsedSeconds}
+          />
+        ) : null}
         {/* Always mounted: a live region inserted together with its text is
             often not announced. Result cards take focus instead, and
             transcript lanes stay outside so words are never read out one by
             one. */}
-        <p id="playground-status" role="status" className={styles.status}>
+        {/* While the strip carries the state above, the sentence is a
+            duplicate on screen; it stays mounted and announced, and becomes
+            visible again for the silent warning, which has advice the strip
+            does not carry. */}
+        <p
+          id="playground-status"
+          role="status"
+          className={`${styles.status} ${
+            phase === "streaming" && !silent ? styles.srOnly : ""
+          }`}
+        >
           {!active
             ? ""
             : phase === "idle" && account.status === "signed out"
@@ -998,10 +1060,15 @@ export default function Playground() {
         </p>
         {active ? (
           <>
-            <p className={styles.delay}>
-              {DELAY_LABEL}{" "}
-              {lag === undefined ? DELAY_PENDING : `${lag.toFixed(1)} s`}
-            </p>
+            {/* The observed delay is a detail of the running session, not its
+                headline (#188). */}
+            <details className={styles.details}>
+              <summary>{SESSION_DETAILS_LABEL}</summary>
+              <p className={styles.delay}>
+                {DELAY_LABEL}{" "}
+                {lag === undefined ? DELAY_PENDING : `${lag.toFixed(1)} s`}
+              </p>
+            </details>
             {!hasResults ? (
               <p className={styles.empty}>{EMPTY_TRANSCRIPT}</p>
             ) : null}
@@ -1160,6 +1227,34 @@ function AccountStatus({ account }: { account: Account }) {
     );
   }
   return null;
+}
+
+// The running session's visible state: what is happening, for how long, and
+// the meter as evidence (#188). It sits outside the status live region, so the
+// clock is never announced every second.
+function SessionStrip({
+  level,
+  silent,
+  elapsedSeconds,
+}: {
+  level: number;
+  silent: boolean;
+  elapsedSeconds: number;
+}) {
+  return (
+    <div className={styles.sessionStrip}>
+      <span className={styles.sessionState}>
+        {silent ? SESSION_STATE_NO_SOUND : SESSION_STATE_LISTENING}
+      </span>
+      {/* role="timer" is a live region whose announcements are off, so a
+          screen reader can read the clock on request but is never woken by
+          it. */}
+      <span role="timer" className={styles.sessionTimer}>
+        {formatDuration(elapsedSeconds)}
+      </span>
+      <LevelMeter level={level} />
+    </div>
+  );
 }
 
 function LevelMeter({ level }: { level: number }) {
