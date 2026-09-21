@@ -77,7 +77,8 @@ test("shows the listening state and elapsed time, and freezes it on Finish", asy
   await expect(page.locator("#playground-status")).not.toContainText("00:00");
 
   await expect(page.getByText(DELAY_LABEL)).toBeHidden();
-  await page.getByText(SESSION_DETAILS_LABEL).click();
+  await page.getByText(SESSION_DETAILS_LABEL).focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByText(DELAY_LABEL)).toBeVisible();
 
   await page.clock.fastForward(65_000);
