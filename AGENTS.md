@@ -303,6 +303,9 @@ The meter samples the loudest peak every 100 ms and resets it; an 80 ms block ke
 **A CSS module rejects a selector with no local class.**
 `[data-speaker="0"] { … }` failed `next build` ("not pure") while typecheck, lint and vitest passed (#165); scope it, as in `.results [data-speaker="0"]`. Only `pnpm build` (and the e2e server it starts) catches this.
 
+**The page-style guard reads the CSS as text, so an issue number in a CSS comment is a hex colour.**
+`tests/page-style.test.ts` joins `globals.css` and `page.module.css` and rejects `/#[0-9a-f]{3,8}/i`, so a comment like `(#188)` fails it: `188` is three hex digits. Write the number as a word in CSS comments, or leave it out.
+
 **Visually hidden text is visible if its rule goes missing, and no role query notices.**
 Rewriting `page.module.css` by range once deleted `.srOnly` and put "(last word still being transcribed)" on screen (#165); `e2e/transcript.spec.ts` now checks its bounding box. Look at a screenshot after CSS rewrites.
 
