@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import RootLayout from "@/app/layout";
 import Page from "@/app/page";
 import { SITES } from "@/design/sites";
+
+// The site nav resolves the route while prerendering; this test has no router,
+// so it names the playground's own route, "/", where its link is the current
+// page rather than only the current site (#135).
+vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
 const html = renderToStaticMarkup(
   <RootLayout>
