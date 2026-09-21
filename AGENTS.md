@@ -291,7 +291,13 @@ A `<section aria-labelledby>` is a region, but an xpath for `@role='region'` fin
 A backing-off `expect.poll` on the level meter kept sampling between beeps and failed (#164); wait with `page.waitForFunction(..., { polling: "raf" })` and check the bars and their words in the same frame.
 
 **The playground unit tests mock React hooks by call order.**
-`tests/playground-*.test.tsx` read state as `hooks.values[0]` (phase) and `[1]` (message), and the lifecycle test runs `hooks.effects[0]`; add new `useState`, `useRef` and `useEffect` calls after the existing ones.
+`tests/playground-*.test.tsx` read state as `hooks.values[0]` (phase) and `[1]` (message), and the lifecycle test runs `hooks.effects[0]`; add new `useState`, `useRef` and `useEffect` calls after the existing ones. The three mocks also stub `memo` as the identity function, so a memoised component still runs during the tests' manual render walk.
+
+**The capture worklet coalesces quanta, so its block must stay shorter than the level meter's tick.**
+The meter samples the loudest peak every 100 ms and resets it; an 80 ms block keeps it seeing sound each tick, while a block near the worker's 320 ms frame made it drop to quiet between blocks (#148). Finish asks the worklet to flush and ends the stream only from the acknowledgement, so audio never arrives after `stream.end`; where the unit-test worklet port has no `postMessage`, `stop()` ends the stream directly.
+
+**A transcript turn's words are cached against the turn object.**
+`visibleConversation` shares a turn's `words` array between renders, and `Turn` is memoised on it, so the active turn must keep getting a new object (as `withWords` does) or its new words would not render (#142).
 
 **A CSS module rejects a selector with no local class.**
 `[data-speaker="0"] { … }` failed `next build` ("not pure") while typecheck, lint and vitest passed (#165); scope it, as in `.results [data-speaker="0"]`. Only `pnpm build` (and the e2e server it starts) catches this.
