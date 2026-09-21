@@ -22,6 +22,55 @@ type SessionHandlers = {
   onError: () => void;
 };
 
+/**
+ * Audio waiting for the socket, held as the chunks it arrived in. Appending a
+ * chunk never touches the ones already held, so a growing backlog costs the
+ * appended audio rather than a copy of everything pending (#148). Chunks are
+ * the resampler's own output, which is freshly allocated per push and never
+ * reused, so holding the reference is safe.
+ */
+export class PendingAudio {
+  private chunks: Int16Array[] = [];
+  private head = 0;
+  private total = 0;
+
+  get length(): number {
+    return this.total;
+  }
+
+  append(frame: Int16Array): void {
+    if (frame.length === 0) return;
+    this.chunks.push(frame);
+    this.total += frame.length;
+  }
+
+  /** Removes and returns exactly `count` samples, or undefined if short. */
+  take(count: number): Int16Array | undefined {
+    if (count > this.total) return undefined;
+    const out = new Int16Array(count);
+    let written = 0;
+    while (written < count) {
+      const chunk = this.chunks[0]!;
+      const take = Math.min(chunk.length - this.head, count - written);
+      out.set(chunk.subarray(this.head, this.head + take), written);
+      written += take;
+      this.head += take;
+      if (this.head === chunk.length) {
+        this.chunks.shift();
+        this.head = 0;
+      }
+    }
+    this.total -= count;
+    return out;
+  }
+
+  clear(): void {
+    this.chunks = [];
+    this.head = 0;
+    this.total = 0;
+  }
+}
+
 export class StreamSession {
   private socket: WebSocket;
   private accepted = false;
@@ -32,7 +81,7 @@ export class StreamSession {
   get wasAccepted(): boolean {
     return this.accepted;
   }
-  private audioBuffer = new Int16Array();
+  private readonly audioBuffer = new PendingAudio();
   private droppedSamples = 0;
   private disposed = false;
 
@@ -94,11 +143,7 @@ export class StreamSession {
       return 0;
     }
 
-    const buffered = new Int16Array(this.audioBuffer.length + frame.length);
-    buffered.set(this.audioBuffer);
-    buffered.set(frame, this.audioBuffer.length);
-    this.audioBuffer = buffered;
-
+    this.audioBuffer.append(frame);
     while (this.audioBuffer.length >= AUDIO_FRAME_SAMPLES) {
       if (!this.sendBufferedAudio(AUDIO_FRAME_SAMPLES)) break;
     }
@@ -119,7 +164,7 @@ export class StreamSession {
 
   cancel() {
     if (this.disposed) return;
-    this.audioBuffer = new Int16Array();
+    this.audioBuffer.clear();
     this.sendJson({ type: "session.cancel" });
   }
 
@@ -134,7 +179,7 @@ export class StreamSession {
     this.socket.onmessage = null;
     this.socket.onclose = null;
     this.socket.onerror = null;
-    this.audioBuffer = new Int16Array();
+    this.audioBuffer.clear();
     if (
       this.socket.readyState === WebSocket.CONNECTING ||
       this.socket.readyState === WebSocket.OPEN
@@ -149,10 +194,9 @@ export class StreamSession {
       this.socket.bufferedAmount > AUDIO_MAX_BUFFERED_BYTES
     )
       return false;
-    const batch = new Int16Array(length);
-    batch.set(this.audioBuffer.subarray(0, length));
+    const batch = this.audioBuffer.take(length);
+    if (!batch) return false;
     this.socket.send(batch.buffer);
-    this.audioBuffer = this.audioBuffer.slice(length);
     return true;
   }
 

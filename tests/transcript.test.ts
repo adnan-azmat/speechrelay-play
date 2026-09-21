@@ -5,6 +5,7 @@ import {
   conversation,
   emptyTranscript,
   hasText,
+  visibleConversation,
   type TranscriptState,
 } from "@/lib/transcript";
 
@@ -84,6 +85,112 @@ describe("transcript reconciliation", () => {
       state = applyPartial(state, partial({ speaker: `speaker_${index}` }));
     expect(Object.keys(state.speakers)).toHaveLength(4);
     expect(applyPartial(state, partial({ speaker: "speaker_4" }))).toBe(state);
+  });
+});
+
+// #142: only a bounded tail of the conversation is rendered, so a long session
+// does not grow the DOM; the model still holds every word.
+describe("visibleConversation", () => {
+  const say = (state: TranscriptState, speaker: string, words: string[]) =>
+    applyPartial(state, {
+      speaker,
+      revision: (state.speakers[speaker]?.revision ?? 0) + 1,
+      stable_prefix_words: state.speakers[speaker]?.length ?? 0,
+      appended: words,
+      open_word: "",
+      audio_end_s: 0,
+    });
+
+  const conversationState = () => {
+    let state = say(emptyTranscript(), "speaker_0", ["a", "b", "c"]);
+    state = say(state, "speaker_1", ["d", "e"]);
+    return say(state, "speaker_0", ["f", "g"]);
+  };
+
+  it("keeps everything when the conversation fits the budget", () => {
+    const state = conversationState();
+    const visible = visibleConversation(state, 7);
+
+    expect(visible.trimmed).toBe(false);
+    expect(visible.items).toEqual(conversation(state));
+  });
+
+  it("keeps the tail of the turns under the budget", () => {
+    const visible = visibleConversation(conversationState(), 4);
+
+    expect(visible.trimmed).toBe(true);
+    expect(visible.items.map((item) => [item.speaker, item.words])).toEqual([
+      ["speaker_1", ["d", "e"]],
+      ["speaker_0", ["f", "g"]],
+    ]);
+  });
+
+  it("cuts a single long turn to the budget", () => {
+    let state = emptyTranscript();
+    state = say(state, "speaker_0", ["a", "b", "c", "d", "e", "f"]);
+    const visible = visibleConversation(state, 4);
+
+    expect(visible.trimmed).toBe(true);
+    expect(visible.items[0]?.words).toEqual(["c", "d", "e", "f"]);
+  });
+});
+
+// #142: appending a partial used to copy every committed word, so the cost of
+// the last hundred partials of a long session dwarfed the first hundred.
+describe("append cost", () => {
+  const WORDS_PER_PARTIAL = 8;
+  const next = (state: TranscriptState, index: number) =>
+    applyPartial(
+      state,
+      partial({
+        revision: index + 1,
+        stable_prefix_words: index * WORDS_PER_PARTIAL,
+        appended: Array.from(
+          { length: WORDS_PER_PARTIAL },
+          (_, word) => `w${word}`,
+        ),
+        open_word: "",
+      }),
+    );
+
+  function run(from: number, to: number) {
+    let state = emptyTranscript();
+    for (let index = 0; index < from; index += 1) state = next(state, index);
+    const started = performance.now();
+    for (let index = from; index < to; index += 1) state = next(state, index);
+    return { state, elapsed: performance.now() - started };
+  }
+
+  it("does not grow with the transcript already committed", () => {
+    const window = 200;
+    // Warm the loop up so the first window is measured in the same state.
+    run(0, window);
+
+    const first = run(0, window);
+    const last = run(3000 - window, 3000);
+
+    expect(last.state.speakers.speaker_0?.length).toBe(
+      3000 * WORDS_PER_PARTIAL,
+    );
+    expect(last.elapsed).toBeLessThan(first.elapsed * 8);
+  });
+
+  it("still reads back the complete text across many chunks", () => {
+    let state = emptyTranscript();
+    const expected = Array.from({ length: 2000 }, (_, index) => `w${index}`);
+    for (let index = 0; index < expected.length; index += 1)
+      state = applyPartial(
+        state,
+        partial({
+          revision: index + 1,
+          stable_prefix_words: index,
+          appended: [expected[index]!],
+          open_word: "",
+        }),
+      );
+
+    expect(state.speakers.speaker_0?.committed).toEqual(expected);
+    expect(conversation(state).flatMap((item) => item.words)).toEqual(expected);
   });
 });
 

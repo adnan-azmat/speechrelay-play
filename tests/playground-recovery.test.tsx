@@ -13,7 +13,11 @@ import {
   quotaWarningMessage,
 } from "@/lib/messages";
 import { serializeTranscript } from "@/app/playground";
-import { applyPartial, emptyTranscript } from "@/lib/transcript";
+import {
+  applyPartial,
+  emptyTranscript,
+  visibleConversation,
+} from "@/lib/transcript";
 
 const hooks = vi.hoisted(() => ({
   cursor: 0,
@@ -28,6 +32,7 @@ const sessions = vi.hoisted(() => [] as { handlers: SessionHandlers }[]);
 const fleet = vi.hoisted(() => ({ state: "ready" }));
 
 vi.mock("react", () => ({
+  memo: (component: unknown) => component,
   useEffect: () => undefined,
   useRef: (initialValue: unknown) => {
     const index = hooks.cursor++;
@@ -564,5 +569,28 @@ describe("playground recovery", () => {
         `Speaker 2\nsecond\n${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}\n\n` +
         `Speaker 1\nagain friend ${OPEN_WORD_NOTE}`,
     );
+  });
+
+  // #142: the view shows only a bounded tail, but copy and download must still
+  // carry every word.
+  it("serialises every word after the view has trimmed older ones", () => {
+    const words = Array.from({ length: 2000 }, (_, index) => `w${index}`);
+    const state = words.reduce(
+      (current, word, index) =>
+        applyPartial(current, {
+          speaker: "speaker_0",
+          revision: index + 1,
+          stable_prefix_words: index,
+          appended: [word],
+          open_word: "",
+          audio_end_s: 0,
+        }),
+      emptyTranscript(),
+    );
+
+    const text = serializeTranscript(state, "");
+    expect(text).toContain("w0 ");
+    expect(text.endsWith("w1999")).toBe(true);
+    expect(visibleConversation(state).items[0]?.words[0]).not.toBe("w0");
   });
 });

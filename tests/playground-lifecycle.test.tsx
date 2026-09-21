@@ -18,6 +18,7 @@ const sessions = vi.hoisted(
 );
 
 vi.mock("react", () => ({
+  memo: (component: unknown) => component,
   useEffect: (callback: () => unknown, deps: unknown[]) => {
     hooks.effects.push({ callback, deps });
   },

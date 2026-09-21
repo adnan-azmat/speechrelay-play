@@ -13,6 +13,7 @@ type SessionHandlers = {
 const sessions = vi.hoisted(() => [] as { handlers: SessionHandlers }[]);
 
 vi.mock("react", () => ({
+  memo: (component: unknown) => component,
   useEffect: () => undefined,
   useRef: (initialValue: unknown) => {
     const index = hooks.cursor++;

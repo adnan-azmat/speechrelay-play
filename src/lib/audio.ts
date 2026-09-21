@@ -4,7 +4,11 @@ function toInt16(sample: number) {
 }
 
 export class PcmResampler {
-  private carry = new Float32Array();
+  // The carry is the few unconsumed samples from the previous chunk. It is
+  // reused rather than reallocated every push, which matters when the worklet
+  // posts a block every few hundred milliseconds (see #148).
+  private carry = new Float32Array(4);
+  private carryLength = 0;
   private phase = 0;
   private readonly ratio: number;
 
@@ -12,44 +16,77 @@ export class PcmResampler {
     this.ratio = inputRate / outputRate;
   }
 
+  /** The sample at `index` in the concatenation of carry and the new input. */
+  private at(index: number, input: Float32Array): number {
+    return index < this.carryLength
+      ? this.carry[index]!
+      : input[index - this.carryLength]!;
+  }
+
+  private retainCarry(
+    consumed: number,
+    remaining: number,
+    input: Float32Array,
+  ): void {
+    if (remaining > this.carry.length) {
+      const grown = new Float32Array(
+        Math.max(remaining, this.carry.length * 2),
+      );
+      grown.set(this.carry);
+      this.carry = grown;
+    }
+    for (let index = 0; index < remaining; index++) {
+      const source = consumed + index;
+      this.carry[index] =
+        source < this.carryLength
+          ? this.carry[source]!
+          : input[source - this.carryLength]!;
+    }
+    this.carryLength = remaining;
+  }
+
   push(input: Float32Array): Int16Array {
     if (input.length === 0) return new Int16Array();
 
-    const buf = new Float32Array(this.carry.length + input.length);
-    buf.set(this.carry);
-    buf.set(input, this.carry.length);
-    const output: number[] = [];
+    const total = this.carryLength + input.length;
+    // At most one output per ratio of input; the few extra slots absorb the
+    // fractional phase carried in from before.
+    const output = new Int16Array(Math.ceil(total / this.ratio) + 2);
+    let written = 0;
 
-    while (Math.floor(this.phase) + 1 <= buf.length - 1) {
+    while (Math.floor(this.phase) + 1 <= total - 1) {
       const lower = Math.floor(this.phase);
       const fraction = this.phase - lower;
-      const sample = buf[lower]! * (1 - fraction) + buf[lower + 1]! * fraction;
-      output.push(toInt16(sample));
+      const sample =
+        this.at(lower, input) * (1 - fraction) +
+        this.at(lower + 1, input) * fraction;
+      output[written++] = toInt16(sample);
       this.phase += this.ratio;
     }
 
-    const consumed = Math.min(Math.floor(this.phase), buf.length);
-    this.carry = buf.slice(consumed);
+    const consumed = Math.min(Math.floor(this.phase), total);
+    this.retainCarry(consumed, total - consumed, input);
     this.phase -= consumed;
-    return Int16Array.from(output);
+    return output.subarray(0, written);
   }
 
   flush(): Int16Array {
-    const output: number[] = [];
+    const output = new Int16Array(Math.ceil(this.carryLength / this.ratio) + 2);
+    let written = 0;
 
-    while (Math.floor(this.phase) <= this.carry.length - 1) {
+    while (Math.floor(this.phase) <= this.carryLength - 1) {
       const lower = Math.floor(this.phase);
-      const upper = Math.min(lower + 1, this.carry.length - 1);
+      const upper = Math.min(lower + 1, this.carryLength - 1);
       const fraction = this.phase - lower;
       const sample =
         this.carry[lower]! * (1 - fraction) + this.carry[upper]! * fraction;
-      output.push(toInt16(sample));
+      output[written++] = toInt16(sample);
       this.phase += this.ratio;
     }
 
-    this.carry = new Float32Array();
+    this.carryLength = 0;
     this.phase = 0;
-    return Int16Array.from(output);
+    return output.subarray(0, written);
   }
 }
 

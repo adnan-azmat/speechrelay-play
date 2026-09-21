@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import {
   fetchAccount,
   remainingLabel,
@@ -47,6 +47,7 @@ import {
   TRANSCRIPT_HEADING,
   TRANSCRIPT_NOTE_PREFIX,
   TRANSCRIPT_NOT_SAVED,
+  TRANSCRIPT_TRIMMED,
   TRANSCRIPT_UNCONFIRMED,
   closeOutcome,
   neverReached,
@@ -68,7 +69,7 @@ import {
   hasText,
   observedLag,
   rollingAverage,
-  type ConversationItem,
+  visibleConversation,
   type TranscriptState,
 } from "@/lib/transcript";
 import styles from "./page.module.css";
@@ -87,7 +88,47 @@ type Phase =
   | "fleet down"
   | "at capacity";
 type SpeakerStatus = "candidate" | "admitted" | "suppressed";
-const workletSource = `class CaptureProcessor extends AudioWorkletProcessor { process(inputs) { const input = inputs[0] && inputs[0][0]; if (input) this.port.postMessage(input); return true; } } registerProcessor('capture-processor', CaptureProcessor);`;
+// The worklet coalesces render quanta (128 frames) into ~80 ms blocks and
+// transfers them, so the main thread wakes about a dozen times a second
+// instead of ~375 (#148). The blocks stay shorter than the level meter's tick
+// so the meter still sees sound every tick. It flushes on request so the tail
+// is not lost when the visitor finishes.
+const workletSource = `class CaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.capacity = Math.max(1, Math.round(sampleRate * 0.08));
+    this.buffer = new Float32Array(this.capacity);
+    this.length = 0;
+    this.port.onmessage = (event) => {
+      if (event.data && event.data.flush) {
+        this.emit();
+        this.port.postMessage({ flushed: true });
+      }
+    };
+  }
+  emit() {
+    if (this.length === 0) return;
+    const block = this.buffer.subarray(0, this.length);
+    this.port.postMessage(block, [this.buffer.buffer]);
+    this.buffer = new Float32Array(this.capacity);
+    this.length = 0;
+  }
+  process(inputs) {
+    const input = inputs[0] && inputs[0][0];
+    if (input) {
+      let offset = 0;
+      while (offset < input.length) {
+        const take = Math.min(this.capacity - this.length, input.length - offset);
+        this.buffer.set(input.subarray(offset, offset + take), this.length);
+        this.length += take;
+        offset += take;
+        if (this.length === this.capacity) this.emit();
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('capture-processor', CaptureProcessor);`;
 const MAX_TOKEN_ATTEMPTS = 3;
 const LEVEL_TICK_MS = 100;
 // An interface choice, not a measurement: a muted or disconnected input sends
@@ -134,10 +175,14 @@ export default function Playground() {
   const [tokenFailureState, setTokenFailureState] =
     useState<TokenFailure | null>(null);
   const [tokenAttemptCount, setTokenAttemptCount] = useState(0);
-  const [transcript, setTranscript] =
-    useState<TranscriptState>(emptyTranscript);
+  // The transcript and its observed delay move together on every partial, so
+  // they are one state update rather than two re-renders (#142).
+  const [stream, setStream] = useState<{
+    transcript: TranscriptState;
+    lag?: number;
+  }>(() => ({ transcript: emptyTranscript() }));
+  const { transcript, lag } = stream;
   const [speakers, setSpeakers] = useState<Record<string, SpeakerStatus>>({});
-  const [lag, setLag] = useState<number>();
   const [fleetState, setFleetState] = useState<FleetState>("unknown");
   const [fleetDownCounted, setFleetDownCounted] = useState(false);
   const [refusedPresses, setRefusedPresses] = useState(0);
@@ -339,23 +384,28 @@ export default function Playground() {
     }
     if (event.type === "transcript.partial") {
       const partial = event as unknown as Parameters<typeof applyPartial>[1];
-      setTranscript((current) => applyPartial(current, partial));
+      let nextLag: number | undefined;
       if (typeof partial.audio_end_s === "number") {
         const next = [
           ...lagsRef.current,
           observedLag(sentSecondsRef.current, partial.audio_end_s),
         ].slice(-8);
         lagsRef.current = next;
-        setLag(rollingAverage(next));
+        nextLag = rollingAverage(next);
       }
+      setStream((current) => ({
+        transcript: applyPartial(current.transcript, partial),
+        lag: nextLag ?? current.lag,
+      }));
     }
     if (event.type === "transcript.final")
-      setTranscript((current) =>
-        applyFinal(
-          current,
+      setStream((current) => ({
+        ...current,
+        transcript: applyFinal(
+          current.transcript,
           event as unknown as Parameters<typeof applyFinal>[1],
         ),
-      );
+      }));
     if (event.type === "drain.notice") drainingRef.current = true;
     if (
       event.type === "quota.warning" &&
@@ -466,12 +516,22 @@ export default function Playground() {
       nodeRef.current = node;
       const resampler = new PcmResampler(context.sampleRate, 16000);
       startLevelMeter();
-      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+      node.port.onmessage = ({
+        data,
+      }: MessageEvent<Float32Array | { flushed?: boolean }>) => {
         if (generation !== generationRef.current) return;
-        peakRef.current = Math.max(peakRef.current, peakLevel(data));
-        const pcm = resampler.push(data);
-        sentSecondsRef.current +=
-          (sessionRef.current?.sendAudio(pcm) ?? 0) / 16000;
+        if (data instanceof Float32Array) {
+          peakRef.current = Math.max(peakRef.current, peakLevel(data));
+          const pcm = resampler.push(data);
+          sentSecondsRef.current +=
+            (sessionRef.current?.sendAudio(pcm) ?? 0) / 16000;
+          return;
+        }
+        // The worklet answered a flush, so its tail is on its way to the
+        // session and the stream can end (#148).
+        if (terminalRef.current || refusedRef.current) return;
+        sessionRef.current?.finish();
+        cleanupAudio();
       };
       source.connect(node);
       node.connect(context.destination);
@@ -589,8 +649,15 @@ export default function Playground() {
 
   const stop = () => {
     setPhase("finishing");
-    sessionRef.current?.finish();
-    cleanupAudio();
+    const node = nodeRef.current;
+    if (node && typeof node.port?.postMessage === "function") {
+      // Ask the worklet to send its partial block, then end the stream from the
+      // flush acknowledgement so that audio cannot arrive after stream.end.
+      node.port.postMessage({ flush: true });
+    } else {
+      sessionRef.current?.finish();
+      cleanupAudio();
+    }
     const generation = generationRef.current;
     finishTimerRef.current = setTimeout(() => {
       if (generation !== generationRef.current) return;
@@ -620,12 +687,11 @@ export default function Playground() {
     sessionRef.current?.dispose();
     sessionRef.current = undefined;
     clearFinishTimeout();
-    setTranscript(emptyTranscript());
+    setStream({ transcript: emptyTranscript() });
     setExported(false);
     followRef.current = true;
     setFollowing(true);
     setSpeakers({});
-    setLag(undefined);
     setQuotaWarning("");
     setResultNote({ text: "", failed: false });
     setTokenFailureState(null);
@@ -663,6 +729,8 @@ export default function Playground() {
   const hasResults = visibleSpeakers.length > 0;
   const clearLabel = hasResults ? CLEAR_AND_START_OVER : undefined;
   const transcriptText = () => serializeTranscript(transcript, quotaWarning);
+  const { items: visibleTurns, trimmed: transcriptTrimmed } =
+    visibleConversation(transcript);
   const copyTranscript = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
@@ -938,6 +1006,9 @@ export default function Playground() {
             </p>
             {/* A focusable scroll area so keyboard users can scroll it. It is
                 not a live region: words are never read out as they arrive. */}
+            {transcriptTrimmed ? (
+              <p className={styles.transcriptNotice}>{TRANSCRIPT_TRIMMED}</p>
+            ) : null}
             <div
               ref={conversationRef}
               className={styles.conversation}
@@ -947,8 +1018,15 @@ export default function Playground() {
               onScroll={followConversation}
             >
               <ol>
-                {conversation(transcript).map((item, index) => (
-                  <Turn key={index} item={item} />
+                {visibleTurns.map((item, index) => (
+                  <Turn
+                    key={index}
+                    speaker={item.speaker}
+                    words={item.words}
+                    openWord={item.openWord}
+                    gap={item.gap}
+                    corrected={item.corrected}
+                  />
                 ))}
               </ol>
             </div>
@@ -1168,30 +1246,45 @@ function SpeakerMark({ speaker }: { speaker: string }) {
   );
 }
 
-function Turn({ item }: { item: ConversationItem }) {
+// Memoised on its committed words and notes, so one speaker's new word does
+// not re-render every other speaker's turn (#142). `words` is the stable array
+// `visibleConversation` reads from its per-turn cache, not a fresh join.
+const Turn = memo(function Turn({
+  speaker,
+  words,
+  openWord,
+  gap,
+  corrected,
+}: {
+  speaker: string;
+  words: string[];
+  openWord: string;
+  gap: boolean;
+  corrected: boolean;
+}) {
   return (
-    <li className={styles.turn} data-speaker={speakerIndex(item.speaker)}>
+    <li className={styles.turn} data-speaker={speakerIndex(speaker)}>
       <h3>
-        <SpeakerMark speaker={item.speaker} />
-        {speakerName(item.speaker)}
+        <SpeakerMark speaker={speaker} />
+        {speakerName(speaker)}
       </h3>
       <p>
-        {item.words.join(" ")}
-        {item.openWord ? (
+        {words.join(" ")}
+        {openWord ? (
           <>
-            {item.words.length ? " " : null}
+            {words.length ? " " : null}
             <span className={styles.openWord}>
-              {item.openWord}
+              {openWord}
               <span className={styles.srOnly}> {OPEN_WORD_NOTE}</span>
             </span>
           </>
         ) : null}
       </p>
-      {item.gap ? <Note text={TRANSCRIPT_GAP} /> : null}
-      {item.corrected ? <Note text={TRANSCRIPT_CORRECTED} /> : null}
+      {gap ? <Note text={TRANSCRIPT_GAP} /> : null}
+      {corrected ? <Note text={TRANSCRIPT_CORRECTED} /> : null}
     </li>
   );
-}
+});
 
 function Note({ text }: { text: string }) {
   return (

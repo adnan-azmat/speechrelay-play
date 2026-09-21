@@ -3,6 +3,7 @@ import {
   AUDIO_FRAME_SAMPLES,
   AUDIO_MAX_BUFFERED_BYTES,
   AUDIO_MAX_PENDING_SAMPLES,
+  PendingAudio,
   PLAYGROUND_MAX_SPEAKERS,
   StreamSession,
 } from "@/lib/session";
@@ -71,6 +72,35 @@ function binaryMessages(socket: FakeWebSocket) {
 function samples(message: ArrayBuffer) {
   return new Int16Array(message);
 }
+
+// #148: a growing backlog is held as appended chunks, so a send never copies
+// the audio already waiting.
+describe("PendingAudio", () => {
+  it("keeps appended chunks without copying the backlog", () => {
+    const queue = new PendingAudio();
+    const frame = new Int16Array(100_000);
+    queue.append(frame);
+    // A whole-buffer copy on append would have snapshotted the zero first.
+    frame[50_000] = 12345;
+
+    expect(queue.length).toBe(100_000);
+    expect(queue.take(100_000)?.[50_000]).toBe(12345);
+    expect(queue.length).toBe(0);
+  });
+
+  it("serves a near-full backlog without disturbing the audio behind it", () => {
+    const queue = new PendingAudio();
+    const backlog = Int16Array.from({ length: 150_000 }, (_, i) => i % 997);
+    queue.append(backlog);
+    for (let i = 0; i < 100; i++) queue.append(Int16Array.of(i));
+
+    const taken = queue.take(150_000);
+    expect(queue.length).toBe(100);
+    expect(taken?.[0]).toBe(0);
+    expect(taken?.[149_999]).toBe(backlog[149_999]);
+    expect(queue.take(100)?.[99]).toBe(99);
+  });
+});
 
 describe("StreamSession", () => {
   it("sets the playground speaker cap to two", () => {

@@ -116,6 +116,10 @@ export const TRANSCRIPT_UNCONFIRMED =
 // Until session storage ships (#99), a transcript exists only in this tab.
 export const TRANSCRIPT_NOT_SAVED =
   "Not saved. Copy or download this transcript before you leave.";
+// The conversation shows only recent turns so a long session does not grow the
+// DOM without bound; copy and download still carry the whole transcript (#142).
+export const TRANSCRIPT_TRIMMED =
+  "Earlier words are not shown here. Copy or download the transcript to read all of it.";
 export const RESULT_COPIED = "Transcript copied.";
 export const RESULT_COPY_UNAVAILABLE = "Copy is not available in this browser.";
 export const RESULT_DOWNLOAD_STARTED =

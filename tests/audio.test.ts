@@ -48,11 +48,98 @@ function unevenChunks(input: Float32Array) {
   return chunks;
 }
 
+// The implementation #148 replaced, kept here so the optimised resampler is
+// proved byte-identical to it rather than merely plausible.
+const referenceToInt16 = (sample: number) =>
+  Math.max(-32768, Math.min(32767, Math.round(sample * 32768)));
+
+class ReferenceResampler {
+  private carry = new Float32Array();
+  private phase = 0;
+  private readonly ratio: number;
+
+  constructor(inputRate: number, outputRate: number) {
+    this.ratio = inputRate / outputRate;
+  }
+
+  push(input: Float32Array): Int16Array {
+    if (input.length === 0) return new Int16Array();
+    const buf = new Float32Array(this.carry.length + input.length);
+    buf.set(this.carry);
+    buf.set(input, this.carry.length);
+    const output: number[] = [];
+
+    while (Math.floor(this.phase) + 1 <= buf.length - 1) {
+      const lower = Math.floor(this.phase);
+      const fraction = this.phase - lower;
+      const sample = buf[lower]! * (1 - fraction) + buf[lower + 1]! * fraction;
+      output.push(referenceToInt16(sample));
+      this.phase += this.ratio;
+    }
+
+    const consumed = Math.min(Math.floor(this.phase), buf.length);
+    this.carry = buf.slice(consumed);
+    this.phase -= consumed;
+    return Int16Array.from(output);
+  }
+
+  flush(): Int16Array {
+    const output: number[] = [];
+    while (Math.floor(this.phase) <= this.carry.length - 1) {
+      const lower = Math.floor(this.phase);
+      const upper = Math.min(lower + 1, this.carry.length - 1);
+      const fraction = this.phase - lower;
+      const sample =
+        this.carry[lower]! * (1 - fraction) + this.carry[upper]! * fraction;
+      output.push(referenceToInt16(sample));
+      this.phase += this.ratio;
+    }
+    this.carry = new Float32Array();
+    this.phase = 0;
+    return Int16Array.from(output);
+  }
+}
+
+const signal = (length: number) =>
+  Float32Array.from(
+    { length },
+    (_, index) =>
+      Math.sin(index / 7) * 0.6 +
+      Math.sin(index / 31.7) * 0.3 +
+      (index % 13) / 40,
+  );
+
 describe("PcmResampler", () => {
   const rates = [48000, 44100, 32000, 24000, 16000];
   const input = Float32Array.from({ length: 4096 }, (_, index) =>
     Math.sin(index / 7),
   );
+
+  it("produces PCM byte-identical to the implementation it replaced", () => {
+    const chunkSizes = [512, 1, 333, 5120, 7];
+    const rate = 48000;
+    const source = signal(rate * 60);
+    const optimised = new PcmResampler(rate, 16000);
+    const reference = new ReferenceResampler(rate, 16000);
+    const produced: Int16Array[] = [];
+    const expected: Int16Array[] = [];
+    let offset = 0;
+    let which = 0;
+
+    while (offset < source.length) {
+      const size = chunkSizes[which++ % chunkSizes.length]!;
+      const chunk = source.subarray(offset, offset + size);
+      offset += size;
+      produced.push(optimised.push(chunk));
+      expected.push(reference.push(chunk));
+    }
+    produced.push(optimised.flush());
+    expected.push(reference.flush());
+
+    const actual = concatenate(produced);
+    expect(actual).toEqual(concatenate(expected));
+    expect(actual.length).toBeGreaterThan(16_000 * 59);
+  });
 
   it.each(rates)("is invariant to chunking at %d Hz", (inputRate) => {
     const single = new PcmResampler(inputRate, 16000);
