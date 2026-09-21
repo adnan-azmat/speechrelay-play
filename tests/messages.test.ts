@@ -39,16 +39,16 @@ describe("terminalMessage", () => {
     );
   });
 
-  it("includes unmapped close codes in the fallback", () => {
-    expect(terminalMessage(1011, false)).toBe(
-      "The session ended before its final transcript arrived (code 1011).",
-    );
-    expect(terminalMessage(1001, false)).toBe(
-      "The session ended before its final transcript arrived (code 1001).",
-    );
-    expect(terminalMessage(999, false)).toBe(
-      "The session ended before its final transcript arrived (code 999).",
-    );
+  // #176: the fallback leads with plain words and what to do next; the close
+  // code survives only as a footnote for a bug report.
+  it("gives an unmapped close plain recovery copy with the code as a footnote", () => {
+    for (const code of [1011, 1001, 999]) {
+      const message = terminalMessage(code, false);
+      expect(message).toContain(
+        "The session ended before its final transcript arrived, so it may not be complete. Start another session to try again.",
+      );
+      expect(message.endsWith(`(Code ${code}.)`)).toBe(true);
+    }
   });
 });
 

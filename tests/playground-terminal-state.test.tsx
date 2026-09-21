@@ -162,6 +162,14 @@ afterEach(() => {
 describe("playground terminal session state", () => {
   it("keeps the completed outcome when a later socket error fires", async () => {
     const handlers = await startSession();
+    // #176 tells a completed session with no words apart from one that
+    // transcribed something; this test is about the completed outcome, so it
+    // gives the session a word to keep the ordinary wording.
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "words",
+    });
 
     handlers.onEvent({ type: "session.completed" });
     handlers.onError();
@@ -208,6 +216,11 @@ describe("playground terminal session state", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(screen().phase).toBe("finishing");
 
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "words",
+    });
     handlers.onEvent({ type: "session.completed" });
     await vi.advanceTimersByTimeAsync(60_000);
 

@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_PROCESSING_FAILURE,
   CLEAR_AND_START_OVER,
+  COPY_TRANSCRIPT,
+  COPY_TRANSCRIPT_SO_FAR,
+  NO_SPEECH_DETAIL,
+  NO_SPEECH_TITLE,
   OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
@@ -285,6 +289,68 @@ describe("playground recovery", () => {
     expect(text(connecting)).not.toContain(PHASE_STATUS.checking);
   });
 
+  // #176: the text can still grow while the session runs, so the export
+  // actions say "so far" during it and keep their plain names once it ends.
+  it("labels the exports as so far until the session ends", async () => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    handlers?.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "earned words",
+    });
+    const streaming = render();
+    expect(
+      find(
+        streaming,
+        (element) => element.props?.children === COPY_TRANSCRIPT_SO_FAR,
+      ),
+    ).toBeDefined();
+    expect(
+      find(streaming, (element) => element.props?.children === COPY_TRANSCRIPT),
+    ).toBeUndefined();
+
+    handlers?.onEvent({ type: "session.completed" });
+    const done = render();
+    expect(
+      find(done, (element) => element.props?.children === COPY_TRANSCRIPT),
+    ).toBeDefined();
+    expect(
+      find(
+        done,
+        (element) => element.props?.children === COPY_TRANSCRIPT_SO_FAR,
+      ),
+    ).toBeUndefined();
+  });
+
+  // #176: a completed session that heard nothing says so and points at the
+  // microphone; it must not read like a failure or like a final transcript.
+  it("names a completed session that transcribed no speech", async () => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    handlers?.onEvent({ type: "session.completed" });
+    const screen = text(render());
+
+    expect(screen).toContain(NO_SPEECH_TITLE);
+    expect(screen).toContain(NO_SPEECH_DETAIL);
+    expect(screen).not.toContain("Final transcript received.");
+  });
+
+  it("keeps the ordinary completed wording once words arrived", async () => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    handlers?.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "earned words",
+    });
+    handlers?.onEvent({ type: "session.completed" });
+    const screen = text(render());
+
+    expect(screen).toContain("Final transcript received.");
+    expect(screen).not.toContain(NO_SPEECH_TITLE);
+  });
+
   // #164: a worklet failure happens after the microphone was granted, so it
   // must not send the visitor to check their permissions.
   it.each([
@@ -385,7 +451,7 @@ describe("playground recovery", () => {
       appended: ["streamed"],
       open_word: "wor",
     });
-    await button("Copy transcript")?.props?.onClick?.({});
+    await button(COPY_TRANSCRIPT_SO_FAR)?.props?.onClick?.({});
     const screen = render();
     const live = (element: Element) =>
       ["status", "alert", "log"].includes(String(element.props?.role)) ||

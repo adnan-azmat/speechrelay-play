@@ -87,6 +87,7 @@ vi.mock("@/lib/session", () => ({
 }));
 
 import Playground from "@/app/playground";
+import { COPY_TRANSCRIPT_SO_FAR } from "@/lib/messages";
 
 type Element = {
   props?: { children?: unknown; onClick?: () => Promise<void> };
@@ -226,7 +227,7 @@ describe("the unsaved-transcript guard", () => {
     expect(runLeaveGuard()).toBeTypeOf("function");
 
     hooks.cursor = 0;
-    const copy = findButton(Playground(), "Copy transcript");
+    const copy = findButton(Playground(), COPY_TRANSCRIPT_SO_FAR);
     await copy?.props?.onClick?.();
 
     expect(runLeaveGuard()).toBeUndefined();

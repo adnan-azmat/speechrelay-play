@@ -42,22 +42,11 @@ test("holds audio back under sustained backpressure and says so at the end", asy
   await page.evaluate(() =>
     window.__driveSocket({ type: "session.completed" }),
   );
-  await expect
-    .poll(
-      async () =>
-        page
-          .getByRole("heading", { name: "Session complete" })
-          .locator("..")
-          .innerText(),
-      { timeout: 60_000 },
-    )
-    .toMatch(
-      /Some audio was dropped because the connection could not keep up \(([0-9]+(?:\.[0-9]+)?) s\)\./,
-    );
-  const message = await page
-    .getByRole("heading", { name: "Session complete" })
-    .locator("..")
-    .innerText();
+  // No words arrived, so the result is #176's no-speech outcome; the dropped
+  // audio is reported beside it, because it may be the reason why.
+  const droppedNote = page.getByText(/Some audio was dropped/);
+  await expect(droppedNote).toBeVisible({ timeout: 60_000 });
+  const message = await droppedNote.innerText();
   expect(
     Number(
       message.match(

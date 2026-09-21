@@ -17,8 +17,12 @@ import {
   AUDIO_PROCESSING_FAILURE,
   AVAILABILITY_NOTE,
   CLEAR_AND_START_OVER,
+  COPY_TRANSCRIPT,
+  COPY_TRANSCRIPT_SO_FAR,
   DELAY_LABEL,
   DELAY_PENDING,
+  DOWNLOAD_TRANSCRIPT,
+  DOWNLOAD_TRANSCRIPT_SO_FAR,
   EMPTY_TRANSCRIPT,
   FINISH_TIMEOUT_DETAIL,
   FINISH_TIMEOUT_TITLE,
@@ -28,6 +32,8 @@ import {
   HOW_IT_WORKS_AUDIO,
   LEVEL_QUIET,
   LEVEL_SOUND,
+  NO_SPEECH_DETAIL,
+  NO_SPEECH_TITLE,
   OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
@@ -238,6 +244,12 @@ export default function Playground() {
   const [completed, setCompleted] = useState(false);
   // New hooks go below this line: tests/playground-*.test.tsx read state by
   // call order, so inserting one above shifts every index they use.
+  // Whether any word actually arrived: a completed session with none is a
+  // different outcome from one that transcribed something (#176). The ref is
+  // read in the handler, which cannot see this render's transcript state, and
+  // its answer is recorded as state for the render.
+  const receivedWordsRef = useRef(false);
+  const [noSpeech, setNoSpeech] = useState(false);
 
   // The worklet delivers hundreds of frames a second; the meter keeps the
   // loudest peak between ticks and re-renders only on the tick.
@@ -394,19 +406,21 @@ export default function Playground() {
         lagsRef.current = next;
         nextLag = rollingAverage(next);
       }
-      setStream((current) => ({
-        transcript: applyPartial(current.transcript, partial),
-        lag: nextLag ?? current.lag,
-      }));
+      setStream((current) => {
+        const transcript = applyPartial(current.transcript, partial);
+        if (hasText(transcript)) receivedWordsRef.current = true;
+        return { transcript, lag: nextLag ?? current.lag };
+      });
     }
     if (event.type === "transcript.final")
-      setStream((current) => ({
-        ...current,
-        transcript: applyFinal(
+      setStream((current) => {
+        const transcript = applyFinal(
           current.transcript,
           event as unknown as Parameters<typeof applyFinal>[1],
-        ),
-      }));
+        );
+        if (hasText(transcript)) receivedWordsRef.current = true;
+        return { ...current, transcript };
+      });
     if (event.type === "drain.notice") drainingRef.current = true;
     if (
       event.type === "quota.warning" &&
@@ -426,15 +440,22 @@ export default function Playground() {
       cleanupAudio();
       setPhase("done");
       const dropped = sessionRef.current?.droppedAudioSamples ?? 0;
-      setMessage(
-        `Final transcript received.${
-          dropped > 0
-            ? ` Some audio was dropped because the connection could not keep up (${(
-                dropped / 16000
-              ).toFixed(1)} s).`
-            : ""
-        }`,
-      );
+      const droppedNote =
+        dropped > 0
+          ? ` Some audio was dropped because the connection could not keep up (${(
+              dropped / 16000
+            ).toFixed(1)} s).`
+          : "";
+      // A session that transcribed nothing is not a failure, and it still has
+      // to report dropped audio, which may be why nothing was transcribed
+      // (#176).
+      if (receivedWordsRef.current) {
+        setNoSpeech(false);
+        setMessage(`Final transcript received.${droppedNote}`);
+      } else {
+        setNoSpeech(true);
+        setMessage(`${NO_SPEECH_DETAIL}${droppedNote}`);
+      }
     }
     if (event.type === "error") {
       refusedRef.current = true;
@@ -704,6 +725,8 @@ export default function Playground() {
     drainingRef.current = false;
     terminalRef.current = false;
     setCompleted(false);
+    receivedWordsRef.current = false;
+    setNoSpeech(false);
     refusedRef.current = false;
     if (!preserveAttemptCount) {
       retryCountRef.current = 0;
@@ -901,7 +924,7 @@ export default function Playground() {
         {phase === "done" ? (
           <State
             headingRef={stateHeadingRef}
-            title="Session complete"
+            title={noSpeech ? NO_SPEECH_TITLE : "Session complete"}
             detail={message}
             action={() => reset()}
             actionLabel={clearLabel}
@@ -1059,14 +1082,14 @@ export default function Playground() {
                 className={styles.secondary}
                 onClick={copyTranscript}
               >
-                Copy transcript
+                {active ? COPY_TRANSCRIPT_SO_FAR : COPY_TRANSCRIPT}
               </button>
               <button
                 type="button"
                 className={styles.secondary}
                 onClick={downloadTranscript}
               >
-                Download transcript
+                {active ? DOWNLOAD_TRANSCRIPT_SO_FAR : DOWNLOAD_TRANSCRIPT}
               </button>
             </div>
             {/* Mounted with the results so a note set by a later click is

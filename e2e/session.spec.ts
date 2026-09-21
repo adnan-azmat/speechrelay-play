@@ -5,7 +5,7 @@ import {
   openPlayground,
   startSession,
 } from "./fixtures";
-import { PHASE_STATUS } from "../src/lib/messages";
+import { NO_SPEECH_TITLE, PHASE_STATUS } from "../src/lib/messages";
 
 test("keeps the final transcript visible after session completion", async ({
   page,
@@ -90,5 +90,46 @@ test("says what it is checking before it says it is connecting", async ({
   await expect(start).toBeDisabled();
 
   await expect(status).toHaveText(PHASE_STATUS.connecting);
+  assertNoUnexpectedApiRequests();
+});
+
+// #176: a session that completes without a word is not a failure, and must
+// not claim a final transcript arrived.
+test("names a completed session that transcribed no speech", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await acceptSession(page);
+  await page.evaluate(() =>
+    window.__driveSocket({ type: "session.completed" }),
+  );
+
+  await expect(
+    page.getByRole("heading", { name: NO_SPEECH_TITLE }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/check that your microphone is not muted/),
+  ).toBeVisible();
+  await expect(page.getByText("Final transcript received.")).toHaveCount(0);
+  assertNoUnexpectedApiRequests();
+});
+
+// #176: an unexpected close leads with what to do next; the raw code is a
+// footnote for a bug report, not the message.
+test("gives an unexpected close plain words and a footnote code", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await page.evaluate(() => window.__closeSocketAt(0, 1011));
+
+  await expect(
+    page.getByRole("heading", { name: "Unable to continue" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Start another session to try again/),
+  ).toBeVisible();
+  await expect(page.getByText(/\(Code 1011\.\)/)).toBeVisible();
   assertNoUnexpectedApiRequests();
 });

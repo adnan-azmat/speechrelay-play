@@ -122,12 +122,24 @@ export const TRANSCRIPT_NOT_SAVED =
 // DOM without bound; copy and download still carry the whole transcript (#142).
 export const TRANSCRIPT_TRIMMED =
   "Earlier words are not shown here. Copy or download the transcript to read all of it.";
+// While the session is running the text can still grow, so the export actions
+// say what they copy (#176). They keep the same names once it has ended.
+export const COPY_TRANSCRIPT = "Copy transcript";
+export const DOWNLOAD_TRANSCRIPT = "Download transcript";
+export const COPY_TRANSCRIPT_SO_FAR = "Copy transcript so far";
+export const DOWNLOAD_TRANSCRIPT_SO_FAR = "Download transcript so far";
 export const RESULT_COPIED = "Transcript copied.";
 export const RESULT_COPY_UNAVAILABLE = "Copy is not available in this browser.";
 export const RESULT_DOWNLOAD_STARTED =
   "Transcript download started: speechrelay-transcript.txt.";
 export const RESULT_DOWNLOAD_UNAVAILABLE =
   "Download is not available in this browser.";
+// A session that completes with no words is not a failure and should not read
+// like one: nothing went wrong, no speech was heard (#176). The second
+// sentence is #164's silence advice, because it is the commonest cause.
+export const NO_SPEECH_TITLE = "No speech was transcribed";
+export const NO_SPEECH_DETAIL =
+  "SpeechRelay was listening but did not transcribe any words. If you were speaking, check that your microphone is not muted and that the right microphone is selected in your browser or system settings.";
 
 /** "speaker_0" is the protocol's slot name; visitors count from one. */
 export function speakerName(speaker: string): string {
@@ -152,7 +164,9 @@ export function terminalMessage(
     return "The fleet is starting up. Please try again in a moment.";
   if (code === "overload") return terminalMessage(503, draining);
   if (code === 503 || code === 1013) return AT_CAPACITY_DETAIL;
-  return `The session ended before its final transcript arrived (code ${code}).`;
+  // Plain-language recovery first; the close code, when it is kept at all, is
+  // a footnote at the end (#176).
+  return `The session ended before its final transcript arrived, so it may not be complete. Start another session to try again. (Code ${code}.)`;
 }
 
 export type ClosePhase = "at capacity" | "sign in" | "error";
