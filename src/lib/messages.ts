@@ -130,8 +130,13 @@ export const FINISH_TIMEOUT_DETAIL =
 export const TRANSCRIPT_UNCONFIRMED =
   "This session ended before SpeechRelay confirmed the final transcript, so what is below may not be everything that was said.";
 // Until session storage ships (#99), a transcript exists only in this tab.
+// The words match the dashboard's Sessions page, which says the same thing.
 export const TRANSCRIPT_NOT_SAVED =
-  "Not saved. Copy or download this transcript before you leave.";
+  "Not saved. Download this transcript before you leave — it is the only copy.";
+// #189: after a session the visitor has a transcript and no clear next step,
+// and the dashboard is where their account is. Nothing is stored yet, so this
+// link promises nothing about history.
+export const OPEN_DASHBOARD = "Open dashboard";
 // The conversation shows only recent turns so a long session does not grow the
 // DOM without bound; copy and download still carry the whole transcript (#142).
 export const TRANSCRIPT_TRIMMED =

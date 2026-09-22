@@ -27,6 +27,10 @@ for (const [ending, heading] of [
     await expect(page.getByText("alpha transcript words")).toBeVisible();
     for (const name of ["Copy transcript", "Download transcript"])
       await expect(page.getByRole("button", { name })).toBeVisible();
+    // #189: however the session ends, the next step is the dashboard.
+    await expect(
+      page.getByRole("link", { name: "Open dashboard" }),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
       0,
     );
@@ -44,6 +48,28 @@ for (const [ending, heading] of [
     assertNoUnexpectedApiRequests();
   });
 }
+
+// #189: the hand-off at the moment it matters goes to the account dashboard,
+// and nothing claims a saved session history while storage is off (#107).
+test("hands a finished session to the dashboard", async ({ page }) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await seedTranscript(page);
+  await page.evaluate(() =>
+    window.__driveSocket({ type: "session.completed" }),
+  );
+  await expect(
+    page.getByRole("heading", { name: "Session complete" }),
+  ).toBeVisible();
+
+  const handoff = page.getByRole("link", { name: "Open dashboard" });
+  await expect(handoff).toBeVisible();
+  await expect(handoff).toHaveAttribute(
+    "href",
+    "https://playground.example.test/dashboard",
+  );
+  await expect(page.getByText("View sessions")).toHaveCount(0);
+  assertNoUnexpectedApiRequests();
+});
 
 test("copies the completed transcript locally", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {

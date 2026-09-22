@@ -6,6 +6,7 @@ import {
   COPY_TRANSCRIPT_SO_FAR,
   NO_SPEECH_DETAIL,
   NO_SPEECH_TITLE,
+  OPEN_DASHBOARD,
   OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
@@ -15,6 +16,7 @@ import {
   SPEAKER_STATUS_LABEL,
   TRANSCRIPT_GAP,
   TRANSCRIPT_NOTE_PREFIX,
+  TRANSCRIPT_NOT_SAVED,
   microphoneFailure,
   quotaWarningMessage,
 } from "@/lib/messages";
@@ -229,6 +231,39 @@ describe("playground recovery", () => {
     handlers.onEvent({ type: "session.completed" });
 
     expect(text(render())).toContain("final words");
+  });
+
+  // #189: once a session has ended the visitor has a transcript and no next
+  // step, and the dashboard link is the hand-off. Nothing claims a saved
+  // session history while storage is off (#107).
+  it("hands a finished session to the dashboard and never promises history", async () => {
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted" });
+    handlers?.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "earned words",
+    });
+    const streaming = render();
+    expect(
+      find(
+        streaming,
+        (element) =>
+          element.props?.href === "https://dashboard.example.test/dashboard",
+      ),
+    ).toBeUndefined();
+
+    handlers?.onEvent({ type: "session.completed" });
+    const done = render();
+    const handoff = find(
+      done,
+      (element) =>
+        element.props?.href === "https://dashboard.example.test/dashboard",
+    );
+    expect(handoff).toBeDefined();
+    expect(text(handoff)).toContain(OPEN_DASHBOARD);
+    expect(text(done)).toContain(TRANSCRIPT_NOT_SAVED);
+    expect(text(done)).not.toMatch(/view sessions/i);
   });
 
   // #147: the phase and speaker-status names are the code's vocabulary; a

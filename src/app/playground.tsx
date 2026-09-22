@@ -34,6 +34,7 @@ import {
   LEVEL_SOUND,
   NO_SPEECH_DETAIL,
   NO_SPEECH_TITLE,
+  OPEN_DASHBOARD,
   OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
@@ -1169,6 +1170,16 @@ export default function Playground() {
             >
               {resultNote.text}
             </p>
+            {/* The next step once the session is over: the transcript above is
+                the only copy, and the account lives in the dashboard (#189).
+                It promises nothing about session history while storage is off
+                (#107). */}
+            {!active && config.appOrigin ? (
+              <p className={styles.transcriptNotice}>
+                <a href={`${config.appOrigin}/dashboard`}>{OPEN_DASHBOARD}</a>{" "}
+                for your account and usage.
+              </p>
+            ) : null}
           </section>
         ) : null}
       </section>
