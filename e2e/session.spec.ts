@@ -78,7 +78,7 @@ test("keeps the final transcript visible after session completion", async ({
     conversation,
   );
   await expect(
-    page.getByText("Recorded example", { exact: true }),
+    page.getByText("Conversation transcript", { exact: true }),
   ).toBeHidden();
   await expect(page.getByRole("heading", { name: "How it works" })).toHaveCount(
     0,
@@ -91,7 +91,7 @@ test("keeps the final transcript visible after session completion", async ({
     conversation,
   );
   await expect(
-    page.getByText("Recorded example", { exact: true }),
+    page.getByText("Conversation transcript", { exact: true }),
   ).toBeHidden();
   assertNoUnexpectedApiRequests();
 });
@@ -118,7 +118,7 @@ test("says what it is checking before it says it is connecting", async ({
   await expect(status).toHaveText(PHASE_STATUS.checking);
   await expect(start).toBeDisabled();
   await expect(
-    page.getByText("Recorded example", { exact: true }),
+    page.getByText("Conversation transcript", { exact: true }),
   ).toBeHidden();
   await expectInOrder(
     page.getByRole("button", { name: "Cancel start" }),
@@ -159,7 +159,7 @@ test("names a completed session that transcribed no speech", async ({
   await expectInOrder(
     page.getByRole("heading", { name: NO_SPEECH_TITLE }),
     page.getByRole("button", { name: "Try again" }),
-    page.getByText("Recorded example", { exact: true }),
+    page.getByText("Conversation transcript", { exact: true }),
   );
   await expect(
     page.getByRole("button", { name: "Copy transcript", exact: true }),

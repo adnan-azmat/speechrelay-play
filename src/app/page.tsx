@@ -23,7 +23,10 @@ export default function Page() {
         <Playground
           staticSections={
             <>
-              <RecordedTranscriptReplay className={styles.replay} />
+              <RecordedTranscriptReplay
+                variant="playground"
+                className={styles.replay}
+              />
               <HowItWorks />
               <SpeakerLimitNotice />
             </>
