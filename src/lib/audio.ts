@@ -1,3 +1,50 @@
+/**
+ * The capture worklet's source. It lives with the rest of the audio code so
+ * the page's first-load JavaScript does not carry it (#151).
+ *
+ * The worklet coalesces render quanta (128 frames) into ~80 ms blocks and
+ * transfers them, so the main thread wakes about a dozen times a second
+ * instead of ~375 (#148). The blocks stay shorter than the level meter's tick
+ * so the meter still sees sound every tick. It flushes on request so the tail
+ * is not lost when the visitor finishes.
+ */
+export const WORKLET_SOURCE = `class CaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.capacity = Math.max(1, Math.round(sampleRate * 0.08));
+    this.buffer = new Float32Array(this.capacity);
+    this.length = 0;
+    this.port.onmessage = (event) => {
+      if (event.data && event.data.flush) {
+        this.emit();
+        this.port.postMessage({ flushed: true });
+      }
+    };
+  }
+  emit() {
+    if (this.length === 0) return;
+    const block = this.buffer.subarray(0, this.length);
+    this.port.postMessage(block, [this.buffer.buffer]);
+    this.buffer = new Float32Array(this.capacity);
+    this.length = 0;
+  }
+  process(inputs) {
+    const input = inputs[0] && inputs[0][0];
+    if (input) {
+      let offset = 0;
+      while (offset < input.length) {
+        const take = Math.min(this.capacity - this.length, input.length - offset);
+        this.buffer.set(input.subarray(offset, offset + take), this.length);
+        this.length += take;
+        offset += take;
+        if (this.length === this.capacity) this.emit();
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('capture-processor', CaptureProcessor);`;
+
 /** Convert browser float audio to little-endian PCM sample values for the worker. */
 function toInt16(sample: number) {
   return Math.max(-32768, Math.min(32767, Math.round(sample * 32768)));
@@ -102,22 +149,4 @@ export function toPcm16(
   output.set(pushed);
   output.set(flushed, pushed.length);
   return output;
-}
-
-export const LEVEL_STEPS = 10;
-
-/** The largest absolute sample in one capture frame, from 0 to 1. */
-export function peakLevel(frame: Float32Array): number {
-  let peak = 0;
-  for (const sample of frame) peak = Math.max(peak, Math.abs(sample));
-  return Math.min(peak, 1);
-}
-
-// Speech level is heard on a logarithmic scale, so the meter spans -60 dBFS
-// (step 0) to full scale (the top step) rather than raw amplitude, where
-// ordinary speech would barely light the first steps.
-export function levelSteps(peak: number): number {
-  if (!(peak > 0)) return 0;
-  const decibels = 20 * Math.log10(Math.min(peak, 1));
-  return Math.max(0, Math.round(((decibels + 60) / 60) * LEVEL_STEPS));
 }

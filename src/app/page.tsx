@@ -1,5 +1,35 @@
 import Playground from "./playground";
+import { HowItWorks, SpeakerLimitNotice } from "./static-sections";
+import { HOW_IT_WORKS_AUDIO } from "@/lib/messages";
+import { RecordedTranscriptReplay } from "@/design/transcript-replay";
+import styles from "./page.module.css";
 
+// The server shell: everything that never changes after mount is rendered
+// here, so the client bundle carries only the interactive session island
+// (#151).
 export default function Page() {
-  return <Playground />;
+  return (
+    <div className={styles.main}>
+      <section className={styles.card}>
+        <h1>Hear the conversation take shape.</h1>
+        <p className={styles.intro}>
+          Sign in with Google or GitHub to explore multi-talker transcription.
+          Words settle a moment behind the speaker while the session separates
+          voices.
+        </p>
+        <p className={styles.preflight}>
+          This playground handles two speakers per session. {HOW_IT_WORKS_AUDIO}
+        </p>
+        <Playground
+          staticSections={
+            <>
+              <RecordedTranscriptReplay className={styles.replay} />
+              <HowItWorks />
+              <SpeakerLimitNotice />
+            </>
+          }
+        />
+      </section>
+    </div>
+  );
 }

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import Page from "@/app/page";
-import { SpeakerLimitNotice } from "@/app/playground";
+import { SpeakerLimitNotice } from "@/app/static-sections";
 import { metadata } from "@/app/layout";
 import {
   AT_CAPACITY_DETAIL,

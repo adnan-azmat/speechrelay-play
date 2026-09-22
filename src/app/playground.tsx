@@ -1,13 +1,20 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   fetchAccount,
   remainingLabel,
   signInUrl,
   type Account,
 } from "@/lib/account";
-import { LEVEL_STEPS, PcmResampler, levelSteps, peakLevel } from "@/lib/audio";
+import { LEVEL_STEPS, levelSteps, peakLevel } from "@/lib/level";
 import { publishAccount } from "@/lib/account-store";
 import { config, isConfigured } from "@/lib/config";
 import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
@@ -15,7 +22,6 @@ import {
   AT_CAPACITY_DETAIL,
   AT_CAPACITY_TITLE,
   AUDIO_PROCESSING_FAILURE,
-  AVAILABILITY_NOTE,
   CLEAR_AND_START_OVER,
   COPY_TRANSCRIPT,
   COPY_TRANSCRIPT_SO_FAR,
@@ -29,7 +35,6 @@ import {
   FLEET_DOWN_COUNTED,
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
-  HOW_IT_WORKS_AUDIO,
   LEVEL_QUIET,
   LEVEL_SOUND,
   NO_SPEECH_DETAIL,
@@ -71,8 +76,7 @@ import {
   type Failure,
   type TokenFailure,
 } from "@/lib/messages";
-import { StreamSession, type SessionEvent } from "@/lib/session";
-import { RecordedTranscriptReplay } from "@/design/transcript-replay";
+import type { SessionEvent, StreamSession } from "@/lib/session";
 import {
   applyFinal,
   applyPartial,
@@ -101,47 +105,6 @@ type Phase =
   | "fleet down"
   | "at capacity";
 type SpeakerStatus = "candidate" | "admitted" | "suppressed";
-// The worklet coalesces render quanta (128 frames) into ~80 ms blocks and
-// transfers them, so the main thread wakes about a dozen times a second
-// instead of ~375 (#148). The blocks stay shorter than the level meter's tick
-// so the meter still sees sound every tick. It flushes on request so the tail
-// is not lost when the visitor finishes.
-const workletSource = `class CaptureProcessor extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.capacity = Math.max(1, Math.round(sampleRate * 0.08));
-    this.buffer = new Float32Array(this.capacity);
-    this.length = 0;
-    this.port.onmessage = (event) => {
-      if (event.data && event.data.flush) {
-        this.emit();
-        this.port.postMessage({ flushed: true });
-      }
-    };
-  }
-  emit() {
-    if (this.length === 0) return;
-    const block = this.buffer.subarray(0, this.length);
-    this.port.postMessage(block, [this.buffer.buffer]);
-    this.buffer = new Float32Array(this.capacity);
-    this.length = 0;
-  }
-  process(inputs) {
-    const input = inputs[0] && inputs[0][0];
-    if (input) {
-      let offset = 0;
-      while (offset < input.length) {
-        const take = Math.min(this.capacity - this.length, input.length - offset);
-        this.buffer.set(input.subarray(offset, offset + take), this.length);
-        this.length += take;
-        offset += take;
-        if (this.length === this.capacity) this.emit();
-      }
-    }
-    return true;
-  }
-}
-registerProcessor('capture-processor', CaptureProcessor);`;
 const MAX_TOKEN_ATTEMPTS = 3;
 const LEVEL_TICK_MS = 100;
 // An interface choice, not a measurement: a muted or disconnected input sends
@@ -158,6 +121,11 @@ const FINISH_TIMEOUT_MS = 30_000;
 // only released once its token expires (#154), so repeated presses against a
 // full or stopped fleet stop offering "Try again" until the page is reloaded.
 const MAX_REFUSED_PRESSES = 3;
+
+// The session and the resampler are loaded when a capture starts, not at
+// module scope, so the page's first-load JavaScript does not carry them
+// (#151). The type is erased at build time.
+type StreamSessionClass = (typeof import("@/lib/session"))["StreamSession"];
 
 // The copied and downloaded text follows the conversation in the order it was
 // spoken, with the same marks the screen shows (#161, #165).
@@ -180,7 +148,13 @@ export function serializeTranscript(
   return [...blocks, quotaWarning].filter(Boolean).join("\n\n");
 }
 
-export default function Playground() {
+export default function Playground({
+  staticSections,
+}: {
+  /** Server-rendered copy the page slots in after the controls, so the
+      reading order across the island's live states is unchanged (#151). */
+  staticSections?: ReactNode;
+} = {}) {
   const [phase, setPhase] = useState<Phase>(() =>
     isConfigured() ? "idle" : "not configured",
   );
@@ -523,11 +497,28 @@ export default function Playground() {
     setTokenFailureState(null);
     // Ask again rather than trusting the check made on load: the visitor may
     // have signed out in another tab, and the microphone prompt must not come
-    // before they are told to sign in (#129).
-    const [nextFleetState, nextAccount] = await Promise.all([
-      fetchFleetStatus(appOrigin),
-      fetchAccount(appOrigin),
-    ]);
+    // before they are told to sign in (#129). The session and resampler load
+    // in the same wait so their chunks do not add to the time before
+    // connecting (#151).
+    let nextFleetState: FleetState;
+    let nextAccount: Account;
+    let audio: typeof import("@/lib/audio");
+    let session: typeof import("@/lib/session");
+    try {
+      [nextFleetState, nextAccount, audio, session] = await Promise.all([
+        fetchFleetStatus(appOrigin),
+        fetchAccount(appOrigin),
+        import("@/lib/audio"),
+        import("@/lib/session"),
+      ]);
+    } catch {
+      // A chunk that will not load is a failed start, not a page left checking
+      // forever (#151).
+      if (generation !== generationRef.current) return;
+      setPhase("error");
+      setMessage("We could not start a session. Please retry.");
+      return;
+    }
     if (generation !== generationRef.current) return;
     setFleetState(nextFleetState);
     setAccount(nextAccount);
@@ -559,7 +550,7 @@ export default function Playground() {
       const context = new AudioContext();
       contextRef.current = context;
       const blobUrl = URL.createObjectURL(
-        new Blob([workletSource], { type: "application/javascript" }),
+        new Blob([audio.WORKLET_SOURCE], { type: "application/javascript" }),
       );
       await context.audioWorklet.addModule(blobUrl);
       if (generation !== generationRef.current) return;
@@ -568,7 +559,7 @@ export default function Playground() {
       sourceRef.current = source;
       const node = new AudioWorkletNode(context, "capture-processor");
       nodeRef.current = node;
-      const resampler = new PcmResampler(context.sampleRate, 16000);
+      const resampler = new audio.PcmResampler(context.sampleRate, 16000);
       startLevelMeter();
       node.port.onmessage = ({
         data,
@@ -590,7 +581,7 @@ export default function Playground() {
       source.connect(node);
       node.connect(context.destination);
       setPhase("connecting");
-      await fetchTokenAndConnect(generation);
+      await fetchTokenAndConnect(generation, session.StreamSession);
     } catch {
       if (generation !== generationRef.current) return;
       cleanupAudio();
@@ -601,7 +592,10 @@ export default function Playground() {
     }
   };
 
-  const fetchTokenAndConnect = async (generation: number) => {
+  const fetchTokenAndConnect = async (
+    generation: number,
+    StreamSession: StreamSessionClass,
+  ) => {
     if (!isConfigured()) return;
     const workerWsUrl = config.workerWsUrl;
     try {
@@ -853,350 +847,323 @@ export default function Playground() {
     ] as Phase[]
   ).includes(phase);
 
-  // The layout already renders the page's one <main> (#119).
+  // The server shell in page.tsx renders the static copy and the layout's one
+  // <main>; this island renders only the states that change (#119, #151).
   return (
-    <div className={styles.main}>
-      <section className={styles.card}>
-        <h1>Hear the conversation take shape.</h1>
-        <p className={styles.intro}>
-          Sign in with Google or GitHub to explore multi-talker transcription.
-          Words settle a moment behind the speaker while the session separates
-          voices.
-        </p>
-        <p className={styles.preflight}>
-          This playground handles two speakers per session. {HOW_IT_WORKS_AUDIO}
-        </p>
-        {phase === "not configured" ? (
-          <State
-            headingRef={stateHeadingRef}
-            title="Playground not configured"
-            detail="This page needs its dashboard origin and worker connection before a session can start."
-          />
-        ) : null}
-        {phase !== "not configured" && phase !== "sign in" ? (
-          <AccountStatus account={account} />
-        ) : null}
-        {phase === "sign in" ? (
-          <State
-            headingRef={stateHeadingRef}
-            title={tokenFailureState?.title ?? SIGN_IN_TITLE}
-            detail={tokenFailureState?.detail ?? SIGN_IN_DETAIL}
-            link={
-              !config.appOrigin || tokenFailureState?.signIn === false
+    <>
+      {phase === "not configured" ? (
+        <State
+          headingRef={stateHeadingRef}
+          title="Playground not configured"
+          detail="This page needs its dashboard origin and worker connection before a session can start."
+        />
+      ) : null}
+      {phase !== "not configured" && phase !== "sign in" ? (
+        <AccountStatus account={account} />
+      ) : null}
+      {phase === "sign in" ? (
+        <State
+          headingRef={stateHeadingRef}
+          title={tokenFailureState?.title ?? SIGN_IN_TITLE}
+          detail={tokenFailureState?.detail ?? SIGN_IN_DETAIL}
+          link={
+            !config.appOrigin || tokenFailureState?.signIn === false
+              ? undefined
+              : // A signed-in account without a linked provider would bounce
+                // straight back here, so it goes to the dashboard instead.
+                tokenFailureState?.kind === "unverified"
+                ? { href: config.appOrigin, label: "Go to dashboard" }
+                : {
+                    href: signInUrl(config.appOrigin),
+                    label: SIGN_IN_ACTION,
+                  }
+          }
+          action={
+            tokenFailureState?.retryable &&
+            tokenAttemptCount < MAX_TOKEN_ATTEMPTS
+              ? retry
+              : undefined
+          }
+          followup={
+            tokenFailureState?.retryable &&
+            tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
+              ? "Automatic retrying has stopped so your remaining free playground time is not spent. Reload the page to start over."
+              : undefined
+          }
+        />
+      ) : null}
+      {phase === "fleet down" ? (
+        <State
+          headingRef={stateHeadingRef}
+          title={FLEET_DOWN_TITLE}
+          detail={FLEET_DOWN_DETAIL}
+          followup={
+            refusedPresses >= MAX_REFUSED_PRESSES
+              ? REFUSED_RETRY_STOPPED
+              : fleetDownCounted
+                ? FLEET_DOWN_COUNTED
+                : undefined
+          }
+          waitlist
+          action={
+            refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
+          }
+          actionLabel={clearLabel}
+        />
+      ) : null}
+      {phase === "at capacity" ? (
+        <State
+          headingRef={stateHeadingRef}
+          title={AT_CAPACITY_TITLE}
+          detail={AT_CAPACITY_DETAIL}
+          followup={
+            refusedPresses >= MAX_REFUSED_PRESSES
+              ? REFUSED_RETRY_STOPPED
+              : undefined
+          }
+          action={
+            refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
+          }
+          actionLabel={clearLabel}
+        />
+      ) : null}
+      {phase === "error" ? (
+        <State
+          headingRef={stateHeadingRef}
+          title={
+            tokenFailureState?.title ?? failure?.title ?? "Unable to continue"
+          }
+          detail={tokenFailureState?.detail ?? failure?.detail ?? message}
+          action={
+            tokenFailureState?.retryable &&
+            tokenAttemptCount < MAX_TOKEN_ATTEMPTS
+              ? retry
+              : tokenFailureState
                 ? undefined
-                : // A signed-in account without a linked provider would bounce
-                  // straight back here, so it goes to the dashboard instead.
-                  tokenFailureState?.kind === "unverified"
-                  ? { href: config.appOrigin, label: "Go to dashboard" }
-                  : {
-                      href: signInUrl(config.appOrigin),
-                      label: SIGN_IN_ACTION,
-                    }
-            }
-            action={
-              tokenFailureState?.retryable &&
-              tokenAttemptCount < MAX_TOKEN_ATTEMPTS
-                ? retry
-                : undefined
-            }
-            followup={
-              tokenFailureState?.retryable &&
-              tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
-                ? "Automatic retrying has stopped so your remaining free playground time is not spent. Reload the page to start over."
-                : undefined
-            }
-          />
-        ) : null}
-        {phase === "fleet down" ? (
-          <State
-            headingRef={stateHeadingRef}
-            title={FLEET_DOWN_TITLE}
-            detail={FLEET_DOWN_DETAIL}
-            followup={
-              refusedPresses >= MAX_REFUSED_PRESSES
-                ? REFUSED_RETRY_STOPPED
-                : fleetDownCounted
-                  ? FLEET_DOWN_COUNTED
-                  : undefined
-            }
-            waitlist
-            action={
-              refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
-            }
-            actionLabel={clearLabel}
-          />
-        ) : null}
-        {phase === "at capacity" ? (
-          <State
-            headingRef={stateHeadingRef}
-            title={AT_CAPACITY_TITLE}
-            detail={AT_CAPACITY_DETAIL}
-            followup={
-              refusedPresses >= MAX_REFUSED_PRESSES
-                ? REFUSED_RETRY_STOPPED
-                : undefined
-            }
-            action={
-              refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
-            }
-            actionLabel={clearLabel}
-          />
-        ) : null}
-        {phase === "error" ? (
-          <State
-            headingRef={stateHeadingRef}
-            title={
-              tokenFailureState?.title ?? failure?.title ?? "Unable to continue"
-            }
-            detail={tokenFailureState?.detail ?? failure?.detail ?? message}
-            action={
-              tokenFailureState?.retryable &&
-              tokenAttemptCount < MAX_TOKEN_ATTEMPTS
-                ? retry
-                : tokenFailureState
-                  ? undefined
-                  : () => reset()
-            }
-            actionLabel={clearLabel}
-            followup={
-              tokenFailureState?.retryable &&
-              tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
-                ? "Automatic retrying has stopped so your remaining free playground time is not spent. Reload the page to start over."
-                : undefined
-            }
-          />
-        ) : null}
-        {phase === "done" ? (
-          <State
-            headingRef={stateHeadingRef}
-            title={noSpeech ? NO_SPEECH_TITLE : "Session complete"}
-            detail={message}
-            followup={durationLabel}
-            action={() => reset()}
-            actionLabel={clearLabel}
-          />
-        ) : null}
-        {phase === "unconfirmed" ? (
-          <State
-            headingRef={stateHeadingRef}
-            title={FINISH_TIMEOUT_TITLE}
-            detail={FINISH_TIMEOUT_DETAIL}
-            followup={durationLabel}
-            action={() => reset()}
-            actionLabel={clearLabel}
-          />
-        ) : null}
-        {active ? (
-          <div className={styles.controls}>
-            {/* Once audio flows, Finish takes the primary place: Start cannot
+                : () => reset()
+          }
+          actionLabel={clearLabel}
+          followup={
+            tokenFailureState?.retryable &&
+            tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
+              ? "Automatic retrying has stopped so your remaining free playground time is not spent. Reload the page to start over."
+              : undefined
+          }
+        />
+      ) : null}
+      {phase === "done" ? (
+        <State
+          headingRef={stateHeadingRef}
+          title={noSpeech ? NO_SPEECH_TITLE : "Session complete"}
+          detail={message}
+          followup={durationLabel}
+          action={() => reset()}
+          actionLabel={clearLabel}
+        />
+      ) : null}
+      {phase === "unconfirmed" ? (
+        <State
+          headingRef={stateHeadingRef}
+          title={FINISH_TIMEOUT_TITLE}
+          detail={FINISH_TIMEOUT_DETAIL}
+          followup={durationLabel}
+          action={() => reset()}
+          actionLabel={clearLabel}
+        />
+      ) : null}
+      {active ? (
+        <div className={styles.controls}>
+          {/* Once audio flows, Finish takes the primary place: Start cannot
                 be used again until the session ends. */}
-            {(phase === "idle" && account.status === "signed out") ||
-            phase === "streaming" ||
-            phase === "finishing" ? null : (
-              <button
-                ref={startButtonRef}
-                type="button"
-                className={styles.primary}
-                onClick={beginCapture}
-                disabled={phase !== "idle"}
-                aria-describedby="playground-status"
-              >
-                Start microphone
-              </button>
-            )}
-            {phase === "streaming" || phase === "finishing" ? (
-              <button
-                ref={finishButtonRef}
-                type="button"
-                className={styles.primary}
-                onClick={stop}
-                disabled={phase === "finishing"}
-              >
-                Finish session
-              </button>
-            ) : null}
-            {phase === "streaming" ? (
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={cancel}
-              >
-                Stop without final transcript
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        <RecordedTranscriptReplay className={styles.replay} />
-        <HowItWorks />
-        <SpeakerLimitNotice />
-        {phase === "streaming" ? (
-          <SessionStrip
-            level={level}
-            silent={silent}
-            elapsedSeconds={elapsedSeconds}
-          />
-        ) : null}
-        {/* Always mounted: a live region inserted together with its text is
+          {(phase === "idle" && account.status === "signed out") ||
+          phase === "streaming" ||
+          phase === "finishing" ? null : (
+            <button
+              ref={startButtonRef}
+              type="button"
+              className={styles.primary}
+              onClick={beginCapture}
+              disabled={phase !== "idle"}
+              aria-describedby="playground-status"
+            >
+              Start microphone
+            </button>
+          )}
+          {phase === "streaming" || phase === "finishing" ? (
+            <button
+              ref={finishButtonRef}
+              type="button"
+              className={styles.primary}
+              onClick={stop}
+              disabled={phase === "finishing"}
+            >
+              Finish session
+            </button>
+          ) : null}
+          {phase === "streaming" ? (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={cancel}
+            >
+              Stop without final transcript
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {staticSections}
+      {phase === "streaming" ? (
+        <SessionStrip
+          level={level}
+          silent={silent}
+          elapsedSeconds={elapsedSeconds}
+        />
+      ) : null}
+      {/* Always mounted: a live region inserted together with its text is
             often not announced. Result cards take focus instead, and
             transcript lanes stay outside so words are never read out one by
             one. */}
-        {/* While the strip carries the state above, the sentence is a
+      {/* While the strip carries the state above, the sentence is a
             duplicate on screen; it stays mounted and announced, and becomes
             visible again for the silent warning, which has advice the strip
             does not carry. */}
-        <p
-          id="playground-status"
-          role="status"
-          className={`${styles.status} ${
-            phase === "streaming" && !silent ? styles.srOnly : ""
-          }`}
-        >
-          {!active
-            ? ""
-            : phase === "idle" && account.status === "signed out"
-              ? PHASE_STATUS.signedOut
-              : phase === "streaming" && silent
-                ? PHASE_STATUS.silent
-                : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
-        </p>
-        {active ? (
-          <>
-            {/* The observed delay is a detail of the running session, not its
+      <p
+        id="playground-status"
+        role="status"
+        className={`${styles.status} ${
+          phase === "streaming" && !silent ? styles.srOnly : ""
+        }`}
+      >
+        {!active
+          ? ""
+          : phase === "idle" && account.status === "signed out"
+            ? PHASE_STATUS.signedOut
+            : phase === "streaming" && silent
+              ? PHASE_STATUS.silent
+              : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
+      </p>
+      {active ? (
+        <>
+          {/* The observed delay is a detail of the running session, not its
                 headline (#188). */}
-            <details className={styles.details}>
-              <summary>{SESSION_DETAILS_LABEL}</summary>
-              <p className={styles.delay}>
-                {DELAY_LABEL}{" "}
-                {lag === undefined ? DELAY_PENDING : `${lag.toFixed(1)} s`}
-              </p>
-            </details>
-            {!hasResults ? (
-              <p className={styles.empty}>{EMPTY_TRANSCRIPT}</p>
-            ) : null}
-          </>
-        ) : null}
-        {hasResults ? (
-          <section
-            className={styles.results}
-            aria-labelledby="transcript-heading"
-          >
-            <h2 id="transcript-heading">{TRANSCRIPT_HEADING}</h2>
-            {quotaWarning ? (
-              <p className={styles.quotaWarning}>{quotaWarning}</p>
-            ) : null}
-            <ul className={styles.speakerKey} aria-label="Speakers">
-              {visibleSpeakers.map((speaker) => (
-                <li key={speaker} data-speaker={speakerIndex(speaker)}>
-                  <SpeakerMark speaker={speaker} />
-                  <span>{speakerName(speaker)}</span>
-                  <span className={styles[speakers[speaker] ?? "candidate"]}>
-                    {SPEAKER_STATUS_LABEL[speakers[speaker] ?? "candidate"]}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className={styles.legend}>
-              <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
-              {OPEN_WORD_LEGEND}
+          <details className={styles.details}>
+            <summary>{SESSION_DETAILS_LABEL}</summary>
+            <p className={styles.delay}>
+              {DELAY_LABEL}{" "}
+              {lag === undefined ? DELAY_PENDING : `${lag.toFixed(1)} s`}
             </p>
-            {/* A focusable scroll area so keyboard users can scroll it. It is
+          </details>
+          {!hasResults ? (
+            <p className={styles.empty}>{EMPTY_TRANSCRIPT}</p>
+          ) : null}
+        </>
+      ) : null}
+      {hasResults ? (
+        <section
+          className={styles.results}
+          aria-labelledby="transcript-heading"
+        >
+          <h2 id="transcript-heading">{TRANSCRIPT_HEADING}</h2>
+          {quotaWarning ? (
+            <p className={styles.quotaWarning}>{quotaWarning}</p>
+          ) : null}
+          <ul className={styles.speakerKey} aria-label="Speakers">
+            {visibleSpeakers.map((speaker) => (
+              <li key={speaker} data-speaker={speakerIndex(speaker)}>
+                <SpeakerMark speaker={speaker} />
+                <span>{speakerName(speaker)}</span>
+                <span className={styles[speakers[speaker] ?? "candidate"]}>
+                  {SPEAKER_STATUS_LABEL[speakers[speaker] ?? "candidate"]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.legend}>
+            <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
+            {OPEN_WORD_LEGEND}
+          </p>
+          {/* A focusable scroll area so keyboard users can scroll it. It is
                 not a live region: words are never read out as they arrive. */}
-            {transcriptTrimmed ? (
-              <p className={styles.transcriptNotice}>{TRANSCRIPT_TRIMMED}</p>
-            ) : null}
-            <div
-              ref={conversationRef}
-              className={styles.conversation}
-              role="region"
-              aria-label="Conversation"
-              tabIndex={0}
-              onScroll={followConversation}
+          {transcriptTrimmed ? (
+            <p className={styles.transcriptNotice}>{TRANSCRIPT_TRIMMED}</p>
+          ) : null}
+          <div
+            ref={conversationRef}
+            className={styles.conversation}
+            role="region"
+            aria-label="Conversation"
+            tabIndex={0}
+            onScroll={followConversation}
+          >
+            <ol>
+              {visibleTurns.map((item, index) => (
+                <Turn
+                  key={index}
+                  speaker={item.speaker}
+                  words={item.words}
+                  openWord={item.openWord}
+                  gap={item.gap}
+                  corrected={item.corrected}
+                />
+              ))}
+            </ol>
+          </div>
+          {following ? null : (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={jumpToLatest}
             >
-              <ol>
-                {visibleTurns.map((item, index) => (
-                  <Turn
-                    key={index}
-                    speaker={item.speaker}
-                    words={item.words}
-                    openWord={item.openWord}
-                    gap={item.gap}
-                    corrected={item.corrected}
-                  />
-                ))}
-              </ol>
-            </div>
-            {following ? null : (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={jumpToLatest}
-              >
-                {JUMP_TO_LATEST}
-              </button>
-            )}
-            {/* Every ending answers the same two questions here: is this all
+              {JUMP_TO_LATEST}
+            </button>
+          )}
+          {/* Every ending answers the same two questions here: is this all
                 of it, and how do I keep it (#201, #187). */}
-            {!active && !completed ? (
-              <p className={styles.transcriptNotice}>
-                {TRANSCRIPT_UNCONFIRMED}
-              </p>
-            ) : null}
-            {unsaved ? (
-              <p className={styles.transcriptNotice}>{TRANSCRIPT_NOT_SAVED}</p>
-            ) : null}
-            <div className={styles.resultActions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={copyTranscript}
-              >
-                {active ? COPY_TRANSCRIPT_SO_FAR : COPY_TRANSCRIPT}
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={downloadTranscript}
-              >
-                {active ? DOWNLOAD_TRANSCRIPT_SO_FAR : DOWNLOAD_TRANSCRIPT}
-              </button>
-            </div>
-            {/* Mounted with the results so a note set by a later click is
-                announced; the lanes stay outside it. */}
-            <p
-              role="status"
-              className={
-                resultNote.failed ? styles.resultNoteFailed : styles.resultNote
-              }
+          {!active && !completed ? (
+            <p className={styles.transcriptNotice}>{TRANSCRIPT_UNCONFIRMED}</p>
+          ) : null}
+          {unsaved ? (
+            <p className={styles.transcriptNotice}>{TRANSCRIPT_NOT_SAVED}</p>
+          ) : null}
+          <div className={styles.resultActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={copyTranscript}
             >
-              {resultNote.text}
-            </p>
-            {/* The next step once the session is over: the transcript above is
+              {active ? COPY_TRANSCRIPT_SO_FAR : COPY_TRANSCRIPT}
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={downloadTranscript}
+            >
+              {active ? DOWNLOAD_TRANSCRIPT_SO_FAR : DOWNLOAD_TRANSCRIPT}
+            </button>
+          </div>
+          {/* Mounted with the results so a note set by a later click is
+                announced; the lanes stay outside it. */}
+          <p
+            role="status"
+            className={
+              resultNote.failed ? styles.resultNoteFailed : styles.resultNote
+            }
+          >
+            {resultNote.text}
+          </p>
+          {/* The next step once the session is over: the transcript above is
                 the only copy, and the account lives in the dashboard (#189).
                 It promises nothing about session history while storage is off
                 (#107). */}
-            {!active && config.appOrigin ? (
-              <p className={styles.transcriptNotice}>
-                <a href={`${config.appOrigin}/dashboard`}>{OPEN_DASHBOARD}</a>{" "}
-                for your account and usage.
-              </p>
-            ) : null}
-          </section>
-        ) : null}
-      </section>
-    </div>
-  );
-}
-
-export function HowItWorks() {
-  return (
-    <section className={styles.howItWorks} aria-labelledby="how-it-works-title">
-      <h2 id="how-it-works-title">How it works</h2>
-      <p>
-        Sign in, allow microphone access, talk with one other person, then
-        finish the session to keep the transcript.
-      </p>
-      <p>{AVAILABILITY_NOTE}</p>
-    </section>
+          {!active && config.appOrigin ? (
+            <p className={styles.transcriptNotice}>
+              <a href={`${config.appOrigin}/dashboard`}>{OPEN_DASHBOARD}</a> for
+              your account and usage.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+    </>
   );
 }
 
@@ -1287,30 +1254,6 @@ function LevelMeter({ level }: { level: number }) {
           and reduced motion can hide the moving bars. */}
       <span>{level > 0 ? LEVEL_SOUND : LEVEL_QUIET}</span>
     </div>
-  );
-}
-
-export function SpeakerLimitNotice() {
-  return (
-    <section
-      className={styles.speakerLimit}
-      aria-labelledby="speaker-limit-title"
-    >
-      <h2 id="speaker-limit-title">Two-speaker playground</h2>
-      <p>
-        This playground handles up to 2 speakers per session. When more people
-        are talking, SpeechRelay separates two voices; extra voices are not
-        given their own track.
-      </p>
-      <p>Four-speaker sessions are coming as a paid upgrade.</p>
-      {config.apiWaitlistUrl ? (
-        <p>
-          <a className={styles.secondary} href={config.apiWaitlistUrl}>
-            Join the API waitlist
-          </a>
-        </p>
-      ) : null}
-    </section>
   );
 }
 

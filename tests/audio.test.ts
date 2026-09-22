@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  LEVEL_STEPS,
-  PcmResampler,
-  levelSteps,
-  peakLevel,
-  toPcm16,
-} from "@/lib/audio";
+import { PcmResampler, toPcm16 } from "@/lib/audio";
+import { LEVEL_STEPS, levelSteps, peakLevel } from "@/lib/level";
 
 describe("toPcm16", () => {
   it("resamples a 48 kHz input to the expected 16 kHz count", () =>
