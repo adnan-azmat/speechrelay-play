@@ -35,7 +35,9 @@ for (const [ending, heading] of [
       page.getByText(TRANSCRIPT_NOT_SAVED),
       page.getByRole("button", { name: "Copy transcript", exact: true }),
       page.getByRole("button", { name: "Clear transcript and start over" }),
-      page.getByText("Speech to text", { exact: true }),
+      page.getByRole("figure", {
+        name: "Illustrative conversation with synthetic voices",
+      }),
       page.getByRole("heading", { name: "How it works" }),
     );
     // #189: however the session ends, the next step is the dashboard.
