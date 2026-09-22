@@ -50,7 +50,7 @@ test("a signed-out visitor is told to sign in and never asked for the microphone
   await expectInOrder(
     page.getByText(/This playground handles two speakers per session/),
     gate,
-    page.getByText("Conversation transcript", { exact: true }),
+    page.getByText("Speech to text", { exact: true }),
     page.getByRole("heading", { name: "How it works" }),
   );
   assertNoUnexpectedApiRequests();
@@ -79,7 +79,7 @@ test("a signed-in visitor sees their account and starts with one click", async (
   await expectInOrder(
     page.getByText(/This playground handles two speakers per session/),
     page.getByRole("button", { name: "Start microphone" }),
-    page.getByText("Conversation transcript", { exact: true }),
+    page.getByText("Speech to text", { exact: true }),
   );
   await expect(page.getByText("Session details", { exact: true })).toHaveCount(
     0,

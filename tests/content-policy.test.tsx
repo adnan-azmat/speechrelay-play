@@ -73,8 +73,8 @@ describe("before any button press", () => {
 
   it("puts the recorded working surface ahead of the longer explanation", () => {
     const text = textOf(pageHtml);
-    expect(text).toContain("Conversation transcript");
-    expect(text.indexOf("Conversation transcript")).toBeLessThan(
+    expect(text).toContain("Speech to text");
+    expect(text.indexOf("Speech to text")).toBeLessThan(
       text.indexOf("How it works"),
     );
     expect(pageHtml).not.toMatch(/<ol\b/);

@@ -77,9 +77,7 @@ test("keeps the final transcript visible after session completion", async ({
     page.getByRole("heading", { name: "Transcript", exact: true }),
     conversation,
   );
-  await expect(
-    page.getByText("Conversation transcript", { exact: true }),
-  ).toBeHidden();
+  await expect(page.getByText("Speech to text", { exact: true })).toBeHidden();
   await expect(page.getByRole("heading", { name: "How it works" })).toHaveCount(
     0,
   );
@@ -90,9 +88,7 @@ test("keeps the final transcript visible after session completion", async ({
     page.getByText("Session details", { exact: true }),
     conversation,
   );
-  await expect(
-    page.getByText("Conversation transcript", { exact: true }),
-  ).toBeHidden();
+  await expect(page.getByText("Speech to text", { exact: true })).toBeHidden();
   assertNoUnexpectedApiRequests();
 });
 
@@ -117,9 +113,7 @@ test("says what it is checking before it says it is connecting", async ({
   await start.click();
   await expect(status).toHaveText(PHASE_STATUS.checking);
   await expect(start).toBeDisabled();
-  await expect(
-    page.getByText("Conversation transcript", { exact: true }),
-  ).toBeHidden();
+  await expect(page.getByText("Speech to text", { exact: true })).toBeHidden();
   await expectInOrder(
     page.getByRole("button", { name: "Cancel start" }),
     status,
@@ -159,7 +153,7 @@ test("names a completed session that transcribed no speech", async ({
   await expectInOrder(
     page.getByRole("heading", { name: NO_SPEECH_TITLE }),
     page.getByRole("button", { name: "Try again" }),
-    page.getByText("Conversation transcript", { exact: true }),
+    page.getByText("Speech to text", { exact: true }),
   );
   await expect(
     page.getByRole("button", { name: "Copy transcript", exact: true }),
