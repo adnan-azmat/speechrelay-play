@@ -86,7 +86,10 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("a capture chunk that will not load", () => {
   it("shows the error state and its retry instead of staying on checking", async () => {
@@ -97,4 +100,34 @@ describe("a capture chunk that will not load", () => {
     expect(hooks.values[0]).toBe("error");
     expect(hooks.values[1]).toBe("We could not start a session. Please retry.");
   });
+});
+
+it("bounds a pending import and ignores the module when it finally loads", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  let load!: (module: object) => void;
+  const Session = vi.fn();
+  vi.doMock(
+    "@/lib/session",
+    () =>
+      new Promise((resolve) => {
+        load = resolve;
+      }),
+  );
+  const { default: PendingPlayground } = await import("@/app/playground");
+  const microphone = vi.fn();
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: microphone } });
+  const start = findButton(PendingPlayground(), "Start microphone");
+  const pending = start?.props?.onClick?.();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await pending;
+  expect(hooks.values[0]).toBe("error");
+  expect(hooks.values[1]).toBe(
+    "We could not finish starting the session. Check your connection and try again.",
+  );
+  expect(vi.getTimerCount()).toBe(0);
+  load({ StreamSession: Session });
+  await Promise.resolve();
+  expect(microphone).not.toHaveBeenCalled();
+  expect(Session).not.toHaveBeenCalled();
 });

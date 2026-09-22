@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  expectInOrder,
   acceptSession,
   appSocket,
   openPlayground,
@@ -11,6 +12,10 @@ test("keeps the final transcript visible after session completion", async ({
   page,
 }) => {
   const assertNoUnexpectedApiRequests = await openPlayground(page);
+  const preflight = page.getByText(
+    /This playground handles two speakers per session/,
+  );
+  await expect(preflight).toBeVisible();
   await startSession(page);
 
   await expect
@@ -31,6 +36,8 @@ test("keeps the final transcript visible after session completion", async ({
   });
 
   await acceptSession(page);
+  await expect(preflight).not.toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.evaluate(() => {
     window.__driveSocket({
       type: "transcript.partial",
@@ -64,6 +71,28 @@ test("keeps the final transcript visible after session completion", async ({
   ]);
   await expect(page.getByText("first speaker words")).toBeVisible();
   await expect(page.getByText("second speaker words")).toBeVisible();
+  await expectInOrder(
+    page.getByRole("button", { name: "Finish session" }),
+    page.getByText("Session details", { exact: true }),
+    page.getByRole("heading", { name: "Transcript", exact: true }),
+    conversation,
+  );
+  await expect(
+    page.getByText("Recorded example", { exact: true }),
+  ).toBeHidden();
+  await expect(page.getByRole("heading", { name: "How it works" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Finish session" }).click();
+  await expectInOrder(
+    page.getByRole("button", { name: "Finish session" }),
+    page.locator("#playground-status"),
+    page.getByText("Session details", { exact: true }),
+    conversation,
+  );
+  await expect(
+    page.getByText("Recorded example", { exact: true }),
+  ).toBeHidden();
   assertNoUnexpectedApiRequests();
 });
 
@@ -88,6 +117,14 @@ test("says what it is checking before it says it is connecting", async ({
   await start.click();
   await expect(status).toHaveText(PHASE_STATUS.checking);
   await expect(start).toBeDisabled();
+  await expect(
+    page.getByText("Recorded example", { exact: true }),
+  ).toBeHidden();
+  await expectInOrder(
+    page.getByRole("button", { name: "Cancel start" }),
+    status,
+    page.getByText("Session details", { exact: true }),
+  );
 
   await expect(status).toHaveText(PHASE_STATUS.connecting);
   assertNoUnexpectedApiRequests();
@@ -102,6 +139,13 @@ test("names a completed session that transcribed no speech", async ({
   await startSession(page);
   await acceptSession(page);
   await page.evaluate(() =>
+    window.__driveSocket({
+      type: "speaker.update",
+      speaker: "speaker_0",
+      status: "admitted",
+    }),
+  );
+  await page.evaluate(() =>
     window.__driveSocket({ type: "session.completed" }),
   );
 
@@ -112,6 +156,14 @@ test("names a completed session that transcribed no speech", async ({
     page.getByText(/check that your microphone is not muted/),
   ).toBeVisible();
   await expect(page.getByText("Final transcript received.")).toHaveCount(0);
+  await expectInOrder(
+    page.getByRole("heading", { name: NO_SPEECH_TITLE }),
+    page.getByRole("button", { name: "Try again" }),
+    page.getByText("Recorded example", { exact: true }),
+  );
+  await expect(
+    page.getByRole("button", { name: "Copy transcript", exact: true }),
+  ).toHaveCount(0);
   assertNoUnexpectedApiRequests();
 });
 

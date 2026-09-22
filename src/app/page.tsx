@@ -13,12 +13,12 @@ export default function Page() {
       <section className={styles.card}>
         <h1>Hear the conversation take shape.</h1>
         <p className={styles.intro}>
-          Sign in with Google or GitHub to explore multi-talker transcription.
-          Words settle a moment behind the speaker while the session separates
-          voices.
+          Follow who said what as the transcript appears. Words settle a moment
+          behind the speaker while the session separates voices.
         </p>
         <p className={styles.preflight}>
-          This playground handles two speakers per session. {HOW_IT_WORKS_AUDIO}
+          Sign in with Google or GitHub to start. This playground handles two
+          speakers per session. {HOW_IT_WORKS_AUDIO}
         </p>
         <Playground
           staticSections={

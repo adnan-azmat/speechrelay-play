@@ -20,6 +20,7 @@ type SessionHandlers = {
   onOpen?: () => void;
   onClose: (event: CloseEvent) => void;
   onError: () => void;
+  onTimeout?: () => void;
 };
 
 /**
@@ -84,6 +85,12 @@ export class StreamSession {
   private readonly audioBuffer = new PendingAudio();
   private droppedSamples = 0;
   private disposed = false;
+  private startupTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private clearStartupTimer() {
+    clearTimeout(this.startupTimer);
+    this.startupTimer = undefined;
+  }
 
   constructor(
     url: string,
@@ -94,14 +101,20 @@ export class StreamSession {
     // credential is verified worker-side by unit test, but has not been
     // exercised through the production Cloudflare tunnel.
     this.socket = new WebSocket(url, ["dicon.v1", `bearer.${token}`]);
+    this.startupTimer = setTimeout(() => {
+      this.dispose();
+      this.handlers.onTimeout?.();
+    }, 15_000);
     this.socket.binaryType = "arraybuffer";
     this.socket.onopen = () => {
       if (!this.disposed) this.handlers.onOpen?.();
     };
     this.socket.onclose = (event) => {
+      this.clearStartupTimer();
       if (!this.disposed) this.handlers.onClose(event);
     };
     this.socket.onerror = () => {
+      this.clearStartupTimer();
       if (!this.disposed) this.handlers.onError();
     };
     this.socket.onmessage = (message) => this.handleMessage(message);
@@ -113,11 +126,15 @@ export class StreamSession {
     try {
       const event = JSON.parse(message.data) as SessionEvent;
       if (event.type === "session.accepted") {
+        this.clearStartupTimer();
         this.accepted = true;
         this.sendJson({ type: "stream.start" });
       }
+      if (event.type === "session.completed" || event.type === "error")
+        this.clearStartupTimer();
       this.handlers.onEvent(event);
     } catch {
+      this.clearStartupTimer();
       this.handlers.onError();
     }
   }
@@ -164,6 +181,7 @@ export class StreamSession {
 
   cancel() {
     if (this.disposed) return;
+    this.clearStartupTimer();
     this.audioBuffer.clear();
     this.sendJson({ type: "session.cancel" });
   }
@@ -175,6 +193,7 @@ export class StreamSession {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearStartupTimer();
     this.socket.onopen = null;
     this.socket.onmessage = null;
     this.socket.onclose = null;

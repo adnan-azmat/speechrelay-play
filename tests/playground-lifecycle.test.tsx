@@ -11,6 +11,7 @@ type SessionHandlers = {
   onError: () => void;
   onEvent: (event: { type: string }) => void;
   onOpen?: () => void;
+  onTimeout?: () => void;
 };
 const sessions = vi.hoisted(
   () =>
@@ -64,9 +65,18 @@ vi.mock("@/lib/config", () => ({
   },
   isConfigured: () => true,
 }));
+const accountCheck = vi.hoisted(() => vi.fn());
+const attemptReport = vi.hoisted(() =>
+  vi.fn(async (..._args: unknown[]) => false),
+);
+
+vi.mock("@/lib/account", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchAccount: accountCheck,
+}));
 vi.mock("@/lib/fleet", () => ({
-  fetchFleetStatus: async () => "ready",
-  reportAttempt: async () => false,
+  fetchFleetStatus: async () => "unknown",
+  reportAttempt: attemptReport,
 }));
 vi.mock("@/lib/session", () => ({
   StreamSession: class {
@@ -113,11 +123,18 @@ async function startSession() {
 }
 
 beforeEach(() => {
+  accountCheck.mockResolvedValue({
+    status: "signed in",
+    name: null,
+    provider: null,
+    remainingSeconds: null,
+  });
   hooks.cursor = 0;
   hooks.effects = [];
   hooks.refs = [];
   hooks.values = [];
   sessions.length = 0;
+  attemptReport.mockClear();
   vi.stubGlobal("fetch", async () => ({
     ok: true,
     status: 200,
@@ -155,7 +172,11 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  (hooks.effects[0]?.callback() as (() => void) | undefined)?.();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("playground lifecycle", () => {
   it("disposes the session and isolates handlers during unmount", async () => {
@@ -231,5 +252,217 @@ describe("the unsaved-transcript guard", () => {
     await copy?.props?.onClick?.();
 
     expect(runLeaveGuard()).toBeUndefined();
+  });
+});
+
+describe("startup cancellation", () => {
+  function click(label: string) {
+    hooks.cursor = 0;
+    const button = findButton(Playground(), label);
+    expect(button).toBeDefined();
+    return button?.props?.onClick?.();
+  }
+
+  async function untilPhase(phase: string) {
+    for (let i = 0; i < 100 && hooks.values[0] !== phase; i++)
+      await Promise.resolve();
+    expect(hooks.values[0]).toBe(phase);
+  }
+
+  it("stops a permission result arriving after cancel and allows a fresh gesture", async () => {
+    vi.useFakeTimers();
+    let grant!: (stream: MediaStream) => void;
+    const track = {
+      readyState: "live",
+      stop() {
+        this.readyState = "ended";
+      },
+    };
+    const getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          grant = resolve;
+        }),
+    );
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    const first = click("Start microphone");
+    await untilPhase("requesting mic");
+    await click("Cancel start");
+    expect(hooks.values[0]).toBe("idle");
+    grant({ getTracks: () => [track] } as unknown as MediaStream);
+    await first;
+    expect(track.readyState).toBe("ended");
+    expect(sessions).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+    const second = click("Start microphone");
+    await untilPhase("requesting mic");
+    grant({ getTracks: () => [track] } as unknown as MediaStream);
+    await second;
+    expect(sessions).toHaveLength(1);
+  });
+
+  it.each(["timeout", "unmount"])(
+    "stops permission granted after %s",
+    async (ending) => {
+      vi.useFakeTimers();
+      let grant!: (stream: MediaStream) => void;
+      const stop = vi.fn();
+      vi.stubGlobal("navigator", {
+        mediaDevices: {
+          getUserMedia: () =>
+            new Promise<MediaStream>((resolve) => {
+              grant = resolve;
+            }),
+        },
+      });
+      const first = click("Start microphone");
+      await untilPhase("requesting mic");
+      if (ending === "timeout") await vi.advanceTimersByTimeAsync(10_000);
+      else (hooks.effects[0]!.callback() as () => void)();
+      grant({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+      await first;
+      expect(stop).toHaveBeenCalledOnce();
+      expect(sessions).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it("reports a timed-out account body as unknown before microphone capture", async () => {
+    vi.useFakeTimers();
+    const actual =
+      await vi.importActual<typeof import("@/lib/account")>("@/lib/account");
+    accountCheck.mockImplementationOnce(actual.fetchAccount);
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: () => new Promise(() => {}),
+    }));
+    vi.stubGlobal("fetch", fetchImpl);
+    const microphone = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+    const first = click("Start microphone");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await first;
+    expect(hooks.values[1]).toBe(
+      "We could not check whether you are signed in. Try again.",
+    );
+    expect(microphone).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not request a microphone or token for an unknown account", async () => {
+    accountCheck.mockResolvedValue({ status: "unknown" });
+    const microphone = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+    const token = vi.spyOn(globalThis, "fetch");
+    await click("Start microphone");
+    expect(hooks.values[0]).toBe("error");
+    expect(hooks.values[1]).toBe(
+      "We could not check whether you are signed in. Try again.",
+    );
+    expect(microphone).not.toHaveBeenCalled();
+    expect(token).not.toHaveBeenCalled();
+  });
+
+  it("bounds preflight hangs and ignores late completion", async () => {
+    vi.useFakeTimers();
+    let resolve!: (value: object) => void;
+    accountCheck.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const microphone = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+    const first = click("Start microphone");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await first;
+    expect(hooks.values[0]).toBe("error");
+    resolve({ status: "signed in" });
+    await Promise.resolve();
+    expect(microphone).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["cancel", "timeout", "unmount"])(
+    "cleans a pending worklet on %s",
+    async (ending) => {
+      vi.useFakeTimers();
+      let finish!: () => void;
+      const close = vi.fn(async () => undefined);
+      const stop = vi.fn();
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      vi.stubGlobal("navigator", {
+        mediaDevices: {
+          getUserMedia: async () => ({ getTracks: () => [{ stop }] }),
+        },
+      });
+      vi.stubGlobal(
+        "AudioContext",
+        class {
+          audioWorklet = {
+            addModule: () =>
+              new Promise<void>((resolve) => {
+                finish = resolve;
+              }),
+          };
+          close = close;
+        },
+      );
+      const first = click("Start microphone");
+      for (let i = 0; i < 100 && !finish; i++) await Promise.resolve();
+      expect(finish).toBeTypeOf("function");
+      if (ending === "cancel") await click("Cancel start");
+      if (ending === "timeout") await vi.advanceTimersByTimeAsync(10_000);
+      if (ending === "unmount") (hooks.effects[0]!.callback() as () => void)();
+      await first;
+      expect(stop).toHaveBeenCalledOnce();
+      expect(close).toHaveBeenCalledOnce();
+      expect(revoke).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+      finish();
+      await Promise.resolve();
+      expect(sessions).toHaveLength(0);
+      revoke.mockRestore();
+    },
+  );
+
+  it("reports a capacity refusal after capture cleanup, and aborts reporting on unmount", async () => {
+    await startSession();
+    sessions[0]!.handlers.onEvent({ type: "error", code: 503 } as unknown as {
+      type: string;
+    });
+    expect(sessions[0]!.dispose).toHaveBeenCalledOnce();
+    expect(attemptReport).toHaveBeenCalledOnce();
+    const signal = attemptReport.mock.calls[0]![3] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    (hooks.effects[0]!.callback() as () => void)();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("bounds token body reads, stops capture and prevents double-click grants", async () => {
+    vi.useFakeTimers();
+    const stop = vi.fn();
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: async () => ({ getTracks: () => [{ stop }] }),
+      },
+    });
+    const token = vi.fn(async () => ({
+      ok: true,
+      json: () => new Promise(() => {}),
+    }));
+    vi.stubGlobal("fetch", token);
+    const first = click("Start microphone");
+    await click("Start microphone");
+    await untilPhase("connecting");
+    expect(token).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await first;
+    expect(hooks.values[0]).toBe("error");
+    expect(hooks.values[1]).toBe(
+      "We could not finish starting the session. Check your connection and try again.",
+    );
+    expect(stop).toHaveBeenCalledOnce();
+    expect(sessions).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

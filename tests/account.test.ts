@@ -55,7 +55,11 @@ describe("fetchAccount", () => {
     });
     expect(fetchImpl).toHaveBeenCalledWith(
       `${appOrigin}/api/playground/account`,
-      { credentials: "include", cache: "no-store" },
+      {
+        credentials: "include",
+        cache: "no-store",
+        signal: expect.any(AbortSignal),
+      },
     );
   });
 

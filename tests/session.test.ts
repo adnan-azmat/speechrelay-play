@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_FRAME_SAMPLES,
   AUDIO_MAX_BUFFERED_BYTES,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/session";
 
 class FakeWebSocket {
+  static readonly CONNECTING = 0;
   static readonly OPEN = 1;
   static instances: FakeWebSocket[] = [];
 
@@ -291,4 +292,48 @@ describe("StreamSession", () => {
     );
     expect(output).toEqual(input);
   });
+});
+
+describe("startup watchdog", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([0, 1])(
+    "disposes a socket stalled in readyState %s",
+    async (readyState) => {
+      vi.useFakeTimers();
+      globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+      const onTimeout = vi.fn();
+      new StreamSession("wss://example.test/session", "token", {
+        onEvent: vi.fn(),
+        onClose: vi.fn(),
+        onError: vi.fn(),
+        onTimeout,
+      });
+      const socket = FakeWebSocket.instances[0]!;
+      socket.readyState = readyState;
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(onTimeout).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(onTimeout).toHaveBeenCalledOnce();
+      expect(socket.readyState).toBe(3);
+      expect(socket.onmessage).toBeNull();
+      expect(socket.onopen).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it.each(["accept", "dispose", "close", "error", "terminal"])(
+    "clears its timer on %s",
+    (ending) => {
+      vi.useFakeTimers();
+      const { session, socket } = createSession();
+      if (ending === "accept") accept(socket);
+      if (ending === "dispose") session.dispose();
+      if (ending === "close") socket.onclose?.({ code: 1006 } as CloseEvent);
+      if (ending === "error") socket.onerror?.();
+      if (ending === "terminal") socket.receive({ type: "error", code: 503 });
+      expect(vi.getTimerCount()).toBe(0);
+      session.dispose();
+    },
+  );
 });

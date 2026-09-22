@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  expectInOrder,
   SIGNED_IN,
   SIGNED_OUT,
   appSocket,
@@ -46,6 +47,12 @@ test("a signed-out visitor is told to sign in and never asked for the microphone
   ).toHaveCount(0);
   expect(await page.evaluate(() => window.__getUserMediaCalls)).toBe(0);
   expect(tokenRequests).toEqual([]);
+  await expectInOrder(
+    page.getByText(/This playground handles two speakers per session/),
+    gate,
+    page.getByText("Recorded example", { exact: true }),
+    page.getByRole("heading", { name: "How it works" }),
+  );
   assertNoUnexpectedApiRequests();
 });
 
@@ -69,6 +76,14 @@ test("a signed-in visitor sees their account and starts with one click", async (
   );
   expect(signOut.searchParams.get("callbackUrl")).toBe("http://127.0.0.1:3100");
 
+  await expectInOrder(
+    page.getByText(/This playground handles two speakers per session/),
+    page.getByRole("button", { name: "Start microphone" }),
+    page.getByText("Recorded example", { exact: true }),
+  );
+  await expect(page.getByText("Session details", { exact: true })).toHaveCount(
+    0,
+  );
   await page.getByRole("button", { name: "Start microphone" }).click();
   await expect.poll(() => appSocket(page)).toBeTruthy();
   expect(await page.evaluate(() => window.__getUserMediaCalls)).toBe(1);

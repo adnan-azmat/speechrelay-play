@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 type TokenResponse = { status?: number; body?: object };
 export const SIGNED_IN = { signed_in: true, name: "Ada", provider: "github" };
@@ -262,4 +262,27 @@ export async function seedTranscript(page: Page) {
     }),
   );
   await expect(page.getByText("alpha transcript words")).toBeVisible();
+}
+
+/** Check both reading order and vertical layout, without scrolling the page. */
+export async function expectInOrder(...items: Locator[]) {
+  for (const item of items) await expect(item).toBeVisible();
+  for (let index = 1; index < items.length; index++) {
+    const before = items[index - 1]!;
+    const after = items[index]!;
+    const next = await after.elementHandle();
+    expect(
+      await before.evaluate(
+        (element, next) =>
+          !!(
+            element.compareDocumentPosition(next!) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+          ),
+        next,
+      ),
+    ).toBe(true);
+    const firstBox = (await before.boundingBox())!;
+    const nextBox = (await after.boundingBox())!;
+    expect(firstBox.y + firstBox.height).toBeLessThanOrEqual(nextBox.y + 1);
+  }
 }

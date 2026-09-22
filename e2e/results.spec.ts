@@ -1,5 +1,6 @@
+import { TRANSCRIPT_NOT_SAVED } from "../src/lib/messages";
 import { expect, test } from "@playwright/test";
-import { openPlayground, seedTranscript } from "./fixtures";
+import { expectInOrder, openPlayground, seedTranscript } from "./fixtures";
 
 // #146: a session that ends after producing text, however it ends, leaves that
 // text with Copy and Download, and nothing labelled "Try again" throws it away.
@@ -24,9 +25,19 @@ for (const [ending, heading] of [
     }, ending);
 
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByText("Slanted, underlined words")).toHaveCount(0);
     await expect(page.getByText("alpha transcript words")).toBeVisible();
     for (const name of ["Copy transcript", "Download transcript"])
       await expect(page.getByRole("button", { name })).toBeVisible();
+    await expectInOrder(
+      page.getByRole("heading", { name: heading }),
+      page.getByRole("region", { name: "Conversation" }),
+      page.getByText(TRANSCRIPT_NOT_SAVED),
+      page.getByRole("button", { name: "Copy transcript", exact: true }),
+      page.getByRole("button", { name: "Clear transcript and start over" }),
+      page.getByText("Recorded example", { exact: true }),
+      page.getByRole("heading", { name: "How it works" }),
+    );
     // #189: however the session ends, the next step is the dashboard.
     await expect(
       page.getByRole("link", { name: "Open dashboard" }),

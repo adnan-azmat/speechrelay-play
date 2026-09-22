@@ -1,3 +1,5 @@
+import { REQUEST_TIMEOUT_MS, withDeadline } from "./deadline";
+
 export type Account =
   | { status: "checking" }
   | {
@@ -25,33 +27,44 @@ const PROVIDER_NAMES: Record<string, string> = {
 export async function fetchAccount(
   appOrigin: string,
   fetchImpl: typeof fetch = fetch,
+  parentSignal?: AbortSignal,
 ): Promise<Account> {
   try {
-    const response = await fetchImpl(`${appOrigin}/api/playground/account`, {
-      credentials: "include",
-      cache: "no-store",
-    });
-    if (!response.ok) return { status: "unknown" };
-    const body = (await response.json()) as {
-      signed_in?: unknown;
-      name?: unknown;
-      provider?: unknown;
-      remaining_seconds?: unknown;
-    };
-    if (body.signed_in === false) return { status: "signed out" };
-    if (body.signed_in !== true) return { status: "unknown" };
-    return {
-      status: "signed in",
-      name: typeof body.name === "string" && body.name ? body.name : null,
-      provider: typeof body.provider === "string" ? body.provider : null,
-      remainingSeconds:
-        typeof body.remaining_seconds === "number" &&
-        Number.isFinite(body.remaining_seconds)
-          ? Math.max(0, body.remaining_seconds)
-          : null,
-    };
+    return await withDeadline<Account>(
+      async (signal) => {
+        const response = await fetchImpl(
+          `${appOrigin}/api/playground/account`,
+          {
+            signal,
+            credentials: "include",
+            cache: "no-store",
+          },
+        );
+        if (!response.ok) return { status: "unknown" };
+        const body = (await response.json()) as {
+          signed_in?: unknown;
+          name?: unknown;
+          provider?: unknown;
+          remaining_seconds?: unknown;
+        };
+        if (body.signed_in === false) return { status: "signed out" };
+        if (body.signed_in !== true) return { status: "unknown" };
+        return {
+          status: "signed in",
+          name: typeof body.name === "string" && body.name ? body.name : null,
+          provider: typeof body.provider === "string" ? body.provider : null,
+          remainingSeconds:
+            typeof body.remaining_seconds === "number" &&
+            Number.isFinite(body.remaining_seconds)
+              ? Math.max(0, body.remaining_seconds)
+              : null,
+        };
+      },
+      REQUEST_TIMEOUT_MS,
+      parentSignal,
+    );
   } catch {
-    // Not knowing is not the same as signed out: the token request still decides.
+    // A failed account check is not evidence that the visitor signed out.
     return { status: "unknown" };
   }
 }

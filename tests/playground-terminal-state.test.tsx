@@ -58,14 +58,33 @@ vi.mock("@/lib/config", () => ({
   },
   isConfigured: () => true,
 }));
+vi.mock("@/lib/account", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchAccount: async () => ({
+    status: "signed in",
+    name: null,
+    provider: null,
+    remainingSeconds: null,
+  }),
+}));
 vi.mock("@/lib/fleet", () => ({
   fetchFleetStatus: async () => "ready",
   reportAttempt: async () => false,
 }));
 vi.mock("@/lib/session", () => ({
   StreamSession: class {
+    wasAccepted = false;
     constructor(_url: string, _token: string, handlers: SessionHandlers) {
-      sessions.push({ handlers });
+      sessions.push({
+        handlers: {
+          ...handlers,
+          onEvent: (event) => {
+            if ((event as { type: string }).type === "session.accepted")
+              this.wasAccepted = true;
+            handlers.onEvent(event);
+          },
+        },
+      });
     }
 
     sendAudio() {}
@@ -230,14 +249,16 @@ describe("playground terminal session state", () => {
     });
   });
 
-  it("shows a connection error before any terminal state", async () => {
+  it("shows a lost connection after acceptance and before any terminal state", async () => {
     const handlers = await startSession();
 
+    handlers.onEvent({ type: "session.accepted" });
     handlers.onError();
 
     expect(screen()).toEqual({
       phase: "error",
-      message: "The connection could not be established.",
+      message:
+        "Connection lost. Your session cannot be resumed; please start another.",
     });
   });
 });

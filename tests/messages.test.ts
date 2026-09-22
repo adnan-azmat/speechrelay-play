@@ -78,9 +78,7 @@ describe("grantLimitMessage", () => {
 describe("neverReached (#200)", () => {
   const open = { terminal: false, refused: false };
 
-  it("reads a 1006 before acceptance as the worker never being reached", () => {
-    // What the owner hit on 2026-09-18 with the fleet stopped: the page said
-    // "Connection lost", blaming their network for a service switched off.
+  it("recognises an abnormal close before acceptance", () => {
     expect(neverReached(1006, false, open)).toBe(true);
   });
 
@@ -280,8 +278,7 @@ describe("tokenFailure", () => {
     expect(tokenFailure(404)).toEqual({
       kind: "unavailable",
       title: "The playground is not available",
-      detail:
-        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      detail: "The playground is not accepting sessions at the moment.",
       retryable: false,
       signIn: false,
     });

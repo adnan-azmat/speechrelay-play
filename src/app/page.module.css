@@ -12,6 +12,17 @@
   background: var(--color-surface);
 }
 
+/* Preparation copy has done its job once capture starts. Keep the server
+   shell, but give the working transcript the space and attention. */
+.card:has([data-session-view="working"]) > h1 {
+  font-size: var(--text-2xl);
+}
+
+.card:has([data-session-view="working"]) > .intro,
+.card:has([data-session-view="working"]) > .preflight {
+  display: none;
+}
+
 .intro {
   color: var(--color-muted);
   max-width: var(--measure);
@@ -23,6 +34,10 @@
   color: var(--color-muted);
   font-size: var(--text-xs);
   line-height: 1.5;
+}
+
+.explanations {
+  margin-block-start: var(--space-6);
 }
 
 .replay {

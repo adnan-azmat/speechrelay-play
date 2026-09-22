@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_PROCESSING_FAILURE,
+  CONNECTION_FAILED,
+  FLEET_DOWN_TITLE,
+  FLEET_DOWN_DETAIL,
+  FLEET_DOWN_COUNTED,
   CLEAR_AND_START_OVER,
   COPY_TRANSCRIPT,
   COPY_TRANSCRIPT_SO_FAR,
@@ -33,11 +37,13 @@ const hooks = vi.hoisted(() => ({
   values: [] as unknown[],
 }));
 type SessionHandlers = {
+  onError: () => void;
   onClose: (event: { code: number }) => void;
   onEvent: (event: unknown) => void;
 };
 const sessions = vi.hoisted(() => [] as { handlers: SessionHandlers }[]);
 const fleet = vi.hoisted(() => ({ state: "ready" }));
+const attemptReport = vi.hoisted(() => vi.fn(async () => false));
 
 vi.mock("react", () => ({
   memo: (component: unknown) => component,
@@ -79,16 +85,35 @@ vi.mock("@/lib/config", () => ({
   },
   isConfigured: () => true,
 }));
+vi.mock("@/lib/account", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchAccount: async () => ({
+    status: "signed in",
+    name: null,
+    provider: null,
+    remainingSeconds: null,
+  }),
+}));
 vi.mock("@/lib/fleet", () => ({
   fetchFleetStatus: async () => fleet.state,
-  reportAttempt: async () => false,
+  reportAttempt: attemptReport,
 }));
 vi.mock("@/lib/session", () => ({
   StreamSession: class {
     droppedAudioSamples = 0;
+    wasAccepted = false;
 
     constructor(_url: string, _token: string, handlers: SessionHandlers) {
-      sessions.push({ handlers });
+      sessions.push({
+        handlers: {
+          ...handlers,
+          onEvent: (event) => {
+            if ((event as { type: string }).type === "session.accepted")
+              this.wasAccepted = true;
+            handlers.onEvent(event);
+          },
+        },
+      });
     }
 
     dispose() {}
@@ -176,6 +201,7 @@ beforeEach(() => {
   hooks.values = [];
   sessions.length = 0;
   fleet.state = "ready";
+  attemptReport.mockReset().mockResolvedValue(false);
   vi.stubGlobal("fetch", async () => ({
     ok: true,
     status: 200,
@@ -443,10 +469,71 @@ describe("playground recovery", () => {
     expect(screen).toContain(expected.detail);
   });
 
+  it.each(["close", "error"])(
+    "distinguishes pre-acceptance %s from probe failure",
+    async (ending) => {
+      const handlers = await startSession();
+      if (ending === "close") handlers?.onClose({ code: 1006 });
+      else handlers?.onError();
+      expect(text(render())).toContain(CONNECTION_FAILED.title);
+      expect(text(render())).toContain(CONNECTION_FAILED.detail);
+      expect(text(render())).not.toContain(FLEET_DOWN_TITLE);
+      expect(attemptReport).toHaveBeenCalledOnce();
+      expect(button("Try again")).toBeDefined();
+    },
+  );
+
+  it.each(["close", "error"])(
+    "keeps accepted-session %s distinct with output",
+    async (ending) => {
+      const handlers = await startSession();
+      handlers?.onEvent({ type: "session.accepted" });
+      handlers?.onEvent({
+        type: "transcript.final",
+        speaker: "speaker_0",
+        text: "retained words",
+      });
+      if (ending === "close") handlers?.onClose({ code: 1006 });
+      else handlers?.onError();
+      const screen = text(render());
+      expect(screen).toContain("Connection lost.");
+      expect(screen).toContain("retained words");
+      expect(screen).not.toContain(CONNECTION_FAILED.title);
+      expect(screen).not.toContain(FLEET_DOWN_TITLE);
+      expect(attemptReport).not.toHaveBeenCalled();
+      expect(button("Copy transcript")).toBeDefined();
+    },
+  );
+
+  it.each([false, true])(
+    "renders recovery before an attempt report confirms %s",
+    async (counted) => {
+      fleet.state = "down";
+      let finish!: (value: boolean) => void;
+      attemptReport.mockImplementation(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const starting = button("Start microphone")?.props?.onClick?.();
+      for (let i = 0; i < 100 && !finish; i++) await Promise.resolve();
+      expect(finish).toBeTypeOf("function");
+      expect(text(render())).toContain(FLEET_DOWN_TITLE);
+      expect(text(render())).toContain(FLEET_DOWN_DETAIL);
+      expect(text(render())).not.toContain(FLEET_DOWN_COUNTED);
+      expect(button("Try again")).toBeDefined();
+      finish(counted);
+      await starting;
+      expect(text(render()).includes(FLEET_DOWN_COUNTED)).toBe(counted);
+    },
+  );
+
   it("keeps an interrupted session transcript visible", async () => {
     const handlers = await startSession();
     expect(handlers).toBeDefined();
     if (!handlers) return;
+    handlers.onEvent({ type: "session.accepted" });
     handlers.onEvent({
       type: "speaker.update",
       speaker: "speaker_0",

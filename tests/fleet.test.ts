@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchFleetStatus, reportAttempt } from "@/lib/fleet";
 
 const appOrigin = "https://app.example.test";
@@ -58,6 +58,7 @@ describe("fetchFleetStatus", () => {
     expect(fetchImpl).toHaveBeenCalledWith(
       `${appOrigin}/api/playground/status`,
       {
+        signal: expect.any(AbortSignal),
         credentials: "omit",
         cache: "no-store",
       },
@@ -65,9 +66,7 @@ describe("fetchFleetStatus", () => {
   });
 
   it("never renders a failed readiness probe as a deliberate shutdown", async () => {
-    // A failed readiness probe must never be rendered as a deliberate
-    // shutdown, because the fleet-down copy tells the visitor the fleet was
-    // stopped on purpose.
+    // A failed status request cannot establish the worker readiness state.
     await expect(
       fetchFleetStatus(
         appOrigin,
@@ -90,6 +89,40 @@ describe("fetchFleetStatus", () => {
 });
 
 describe("reportAttempt", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each(["timeout", "cleanup"])(
+    "does not confirm a hanging report after %s",
+    async (ending) => {
+      vi.useFakeTimers();
+      const parent = new AbortController();
+      let finish!: (response: Response) => void;
+      const fetchImpl = vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const result = reportAttempt(
+        appOrigin,
+        "fleet_down",
+        fetchImpl,
+        parent.signal,
+      );
+      if (ending === "timeout") await vi.advanceTimersByTimeAsync(10_000);
+      else parent.abort();
+      await expect(result).resolves.toBe(false);
+      const options = fetchImpl.mock.calls[0] as unknown as [
+        string,
+        RequestInit,
+      ];
+      expect(options[1].signal?.aborted).toBe(true);
+      finish(new Response(null, { status: 200 }));
+      await expect(result).resolves.toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it("reports successful and unsuccessful responses", async () => {
     await expect(
       reportAttempt(
@@ -126,6 +159,7 @@ describe("reportAttempt", () => {
       `${appOrigin}/api/playground/attempts`,
       {
         method: "POST",
+        signal: expect.any(AbortSignal),
         credentials: "include",
         headers: { "content-type": "application/json" },
         body: '{"reason":"fleet_down"}',

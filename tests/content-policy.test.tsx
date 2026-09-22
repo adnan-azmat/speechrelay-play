@@ -92,7 +92,7 @@ describe("fleet state copy", () => {
       /few minutes|shortly|\bsoon\b|\bwait\b|queue/i,
     );
     expect(FLEET_DOWN_DETAIL).toBe(
-      "SpeechRelay's transcription fleet runs on demand, and it is stopped at the moment. Nothing is wrong with your microphone or your connection.",
+      "We could not reach the service. You can try again later.",
     );
     expect(FLEET_DOWN_DETAIL).not.toMatch(/upgrad|more capacity|soon|coming/i);
   });

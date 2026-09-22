@@ -1,6 +1,12 @@
-export const FLEET_DOWN_TITLE = "The playground is not running right now";
+export const START_TIMEOUT =
+  "We could not finish starting the session. Check your connection and try again.";
+export const ACCOUNT_CHECK_FAILED =
+  "We could not check whether you are signed in. Try again.";
+
+export const FLEET_DOWN_TITLE =
+  "The transcription service is unavailable right now.";
 export const FLEET_DOWN_DETAIL =
-  "SpeechRelay's transcription fleet runs on demand, and it is stopped at the moment. Nothing is wrong with your microphone or your connection.";
+  "We could not reach the service. You can try again later.";
 export const FLEET_DOWN_COUNTED =
   "Your visit has been counted. That is how we decide when to keep the fleet running.";
 export const REFUSED_RETRY_STOPPED =
@@ -49,6 +55,12 @@ export const LEVEL_SOUND = "Hearing sound";
 export const LEVEL_QUIET = "Quiet";
 
 export type Failure = { title: string; detail: string };
+
+export const CONNECTION_FAILED: Failure = {
+  title: "The connection could not be established.",
+  detail:
+    "The session did not start. Check your connection and try again later.",
+};
 
 // getUserMedia names its failures; each gets the fix that applies to it, so a
 // denied permission, a missing device and a busy device read differently.
@@ -128,7 +140,7 @@ export const FINISH_TIMEOUT_DETAIL =
 // Shown with the transcript whenever the session ended without SpeechRelay
 // confirming the final text, so every ending answers "is this all of it?".
 export const TRANSCRIPT_UNCONFIRMED =
-  "This session ended before SpeechRelay confirmed the final transcript, so what is below may not be everything that was said.";
+  "This session ended before SpeechRelay confirmed the final transcript. The text shown may not include everything that was said.";
 // Until session storage ships (#99), a transcript exists only in this tab.
 // The words match the dashboard's Sessions page, which says the same thing.
 export const TRANSCRIPT_NOT_SAVED =
@@ -202,13 +214,8 @@ export type CloseOutcome = { phase: ClosePhase; message: string } | null;
  * "the session ended", which is why `refused` short-circuits here.
  */
 /**
- * Whether this close means the worker was never reached at all (#200).
- *
- * 1006 is an abnormal closure with no close frame, which is what a browser
- * reports both when the service is not running and when a live connection
- * drops. The two are told apart by whether the worker ever answered
- * `session.accepted`: before that, nothing was reached, and saying "connection
- * lost" blames the visitor's network for a fleet that is switched off.
+ * An abnormal close before acceptance means startup failed, but cannot tell
+ * whether the cause was the service or the visitor's connection.
  */
 export function neverReached(
   code: number,
@@ -290,8 +297,7 @@ export function tokenFailure(
     return {
       kind: "unavailable",
       title: "The playground is not available",
-      detail:
-        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      detail: "The playground is not accepting sessions at the moment.",
       retryable: false,
       signIn: false,
     };
@@ -299,8 +305,7 @@ export function tokenFailure(
     return {
       kind: "unavailable",
       title: "The playground is not available",
-      detail:
-        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      detail: "The playground is not accepting sessions at the moment.",
       retryable: false,
       signIn: false,
     };
@@ -317,8 +322,7 @@ export function tokenFailure(
     return {
       kind: "unavailable",
       title: "The playground is not available",
-      detail:
-        "The playground is not accepting sessions at the moment. Nothing is wrong with your microphone or your connection.",
+      detail: "The playground is not accepting sessions at the moment.",
       retryable: false,
       signIn: false,
     };

@@ -14,11 +14,14 @@ import {
   signInUrl,
   type Account,
 } from "@/lib/account";
+import { REQUEST_TIMEOUT_MS, withDeadline } from "@/lib/deadline";
 import { LEVEL_STEPS, levelSteps, peakLevel } from "@/lib/level";
 import { publishAccount } from "@/lib/account-store";
 import { config, isConfigured } from "@/lib/config";
 import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
 import {
+  ACCOUNT_CHECK_FAILED,
+  START_TIMEOUT,
   AT_CAPACITY_DETAIL,
   AT_CAPACITY_TITLE,
   AUDIO_PROCESSING_FAILURE,
@@ -68,6 +71,7 @@ import {
   closeOutcome,
   formatDuration,
   neverReached,
+  CONNECTION_FAILED,
   microphoneFailure,
   quotaWarningMessage,
   speakerName,
@@ -151,8 +155,8 @@ export function serializeTranscript(
 export default function Playground({
   staticSections,
 }: {
-  /** Server-rendered copy the page slots in after the controls, so the
-      reading order across the island's live states is unchanged (#151). */
+  /** Server-rendered explanations shown below the working region while idle
+      or after a session; hidden during capture and finishing. */
   staticSections?: ReactNode;
 } = {}) {
   const [phase, setPhase] = useState<Phase>(() =>
@@ -242,6 +246,19 @@ export default function Playground({
     undefined,
   );
 
+  const startupControllerRef = useRef<AbortController | undefined>(undefined);
+  const startupTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const startingRef = useRef(false);
+  const restoreFocusRef = useRef(false);
+  const probeControllerRef = useRef<AbortController | undefined>(undefined);
+
+  const clearStartupTimer = () => {
+    clearTimeout(startupTimerRef.current);
+    startupTimerRef.current = undefined;
+  };
+
   // The worklet delivers hundreds of frames a second; the meter keeps the
   // loudest peak between ticks and re-renders only on the tick.
   const startLevelMeter = () => {
@@ -292,26 +309,51 @@ export default function Playground({
     nodeRef.current = undefined;
   };
 
-  useEffect(
-    () => () => {
-      generationRef.current += 1;
-      sessionRef.current?.dispose();
-      sessionRef.current = undefined;
-      tokenRef.current = undefined;
-      clearFinishTimeout();
-      cleanupAudio();
-    },
-    [],
-  );
+  const cancelStartup = () => {
+    generationRef.current += 1;
+    startupControllerRef.current?.abort();
+    startupControllerRef.current = undefined;
+    probeControllerRef.current?.abort();
+    clearStartupTimer();
+    clearFinishTimeout();
+    sessionRef.current?.dispose();
+    sessionRef.current = undefined;
+    tokenRef.current = undefined;
+    startingRef.current = false;
+    cleanupAudio();
+  };
 
-  const showFleetDown = async (generation?: number) => {
+  const startupTimedOut = (generation: number) => {
+    if (generation !== generationRef.current) return;
+    cancelStartup();
+    restoreFocusRef.current = true;
+    setPhase("error");
+    setMessage(START_TIMEOUT);
+  };
+
+  useEffect(() => () => cancelStartup(), []);
+
+  const showFleetDown = async (
+    generation?: number,
+    connectionFailed = false,
+  ) => {
     if (generation !== undefined && generation !== generationRef.current)
       return;
-    setFleetState("down");
+    const controller = new AbortController();
+    probeControllerRef.current?.abort();
+    probeControllerRef.current = controller;
+    setFleetState(connectionFailed ? "unknown" : "down");
+    setFailure(connectionFailed ? CONNECTION_FAILED : null);
+    setFleetDownCounted(false);
     setPhase("fleet down");
     setMessage("");
     setRefusedPresses((count) => count + 1);
-    const counted = await reportAttempt(config.appOrigin!, "fleet_down");
+    const counted = await reportAttempt(
+      config.appOrigin!,
+      "fleet_down",
+      fetch,
+      probeControllerRef.current?.signal,
+    );
     if (generation !== undefined && generation !== generationRef.current)
       return;
     setFleetDownCounted(counted);
@@ -321,26 +363,42 @@ export default function Playground({
     if (!isConfigured()) return;
     const appOrigin = config.appOrigin!;
     let mounted = true;
-    void fetchAccount(appOrigin).then((nextAccount) => {
-      if (mounted) {
-        setAccount(nextAccount);
-        publishAccount(nextAccount);
-      }
-    });
+    const generation = generationRef.current;
+    const controller = new AbortController();
+    probeControllerRef.current = controller;
+    void fetchAccount(appOrigin, fetch, controller.signal).then(
+      (nextAccount) => {
+        if (mounted && generation === generationRef.current) {
+          setAccount(nextAccount);
+          publishAccount(nextAccount);
+        }
+      },
+    );
     const checkFleet = async () => {
-      const nextFleetState = await fetchFleetStatus(appOrigin);
-      if (!mounted) return;
+      const nextFleetState = await fetchFleetStatus(
+        appOrigin,
+        fetch,
+        controller.signal,
+      );
+      if (!mounted || generation !== generationRef.current) return;
       setFleetState(nextFleetState);
       if (nextFleetState === "down") {
         setPhase("fleet down");
         setMessage("");
-        const counted = await reportAttempt(appOrigin, "fleet_down");
-        if (mounted) setFleetDownCounted(counted);
+        const counted = await reportAttempt(
+          appOrigin,
+          "fleet_down",
+          fetch,
+          controller.signal,
+        );
+        if (mounted && generation === generationRef.current)
+          setFleetDownCounted(counted);
       }
     };
     void checkFleet();
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, []);
 
@@ -354,7 +412,14 @@ export default function Playground({
     previousPhaseRef.current = phase;
     if (!interactedRef.current) return;
     const focused = document.activeElement as HTMLButtonElement | null;
-    if (focused && focused !== document.body && !focused.disabled) return;
+    if (
+      !restoreFocusRef.current &&
+      focused &&
+      focused !== document.body &&
+      !focused.disabled
+    )
+      return;
+    restoreFocusRef.current = false;
     (
       stateHeadingRef.current ??
       startButtonRef.current ??
@@ -381,6 +446,9 @@ export default function Playground({
 
   const handleEvent = (event: SessionEvent) => {
     if (event.type === "session.accepted") {
+      clearStartupTimer();
+      startingRef.current = false;
+      tokenRef.current = undefined;
       retryCountRef.current = 0;
       setTokenAttemptCount(0);
       setRefusedPresses(0);
@@ -474,7 +542,6 @@ export default function Playground({
         setPhase("at capacity");
         setMessage(AT_CAPACITY_DETAIL);
         setRefusedPresses((count) => count + 1);
-        void reportAttempt(config.appOrigin!, "at_capacity");
         return;
       }
       setPhase(code === 401 || code === 403 ? "sign in" : "error");
@@ -483,9 +550,17 @@ export default function Playground({
   };
 
   const beginCapture = async () => {
-    if (!isConfigured()) return;
+    if (!isConfigured() || startingRef.current || sessionRef.current) return;
     interactedRef.current = true;
-    generationRef.current += 1;
+    if (retryCountRef.current >= MAX_TOKEN_ATTEMPTS) {
+      setTokenFailureState(tokenFailure(503));
+      setPhase("error");
+      return;
+    }
+    cancelStartup();
+    startingRef.current = true;
+    const controller = new AbortController();
+    startupControllerRef.current = controller;
     const generation = generationRef.current;
     const appOrigin = config.appOrigin!;
     // Leave "idle" before awaiting: the Start button is disabled on any other
@@ -505,16 +580,26 @@ export default function Playground({
     let audio: typeof import("@/lib/audio");
     let session: typeof import("@/lib/session");
     try {
-      [nextFleetState, nextAccount, audio, session] = await Promise.all([
-        fetchFleetStatus(appOrigin),
-        fetchAccount(appOrigin),
+      const preflight = Promise.all([
+        fetchFleetStatus(appOrigin, fetch, controller.signal),
+        fetchAccount(appOrigin, fetch, controller.signal),
         import("@/lib/audio"),
         import("@/lib/session"),
       ]);
-    } catch {
+      [nextFleetState, nextAccount, audio, session] = await withDeadline(
+        () => preflight,
+        REQUEST_TIMEOUT_MS,
+        controller.signal,
+      );
+    } catch (error) {
       // A chunk that will not load is a failed start, not a page left checking
       // forever (#151).
       if (generation !== generationRef.current) return;
+      if (error instanceof Error && error.name === "TimeoutError") {
+        startupTimedOut(generation);
+        return;
+      }
+      cancelStartup();
       setPhase("error");
       setMessage("We could not start a session. Please retry.");
       return;
@@ -523,14 +608,24 @@ export default function Playground({
     setFleetState(nextFleetState);
     setAccount(nextAccount);
     publishAccount(nextAccount);
+    if (nextAccount.status !== "signed in") {
+      cancelStartup();
+      restoreFocusRef.current = true;
+      setPhase(nextAccount.status === "signed out" ? "sign in" : "error");
+      setMessage(
+        nextAccount.status === "signed out" ? "" : ACCOUNT_CHECK_FAILED,
+      );
+      return;
+    }
     if (nextFleetState === "down") {
-      await showFleetDown(generation);
+      cancelStartup();
+      await showFleetDown(generationRef.current);
       return;
     }
-    if (nextAccount.status === "signed out") {
-      setPhase("sign in");
-      return;
-    }
+    startupTimerRef.current = setTimeout(
+      () => startupTimedOut(generation),
+      REQUEST_TIMEOUT_MS,
+    );
     setPhase("requesting mic");
     setMessage("");
     let stream: MediaStream;
@@ -540,21 +635,32 @@ export default function Playground({
       });
     } catch (error) {
       if (generation !== generationRef.current) return;
+      cancelStartup();
       setFailure(microphoneFailure(error));
       setPhase("error");
       return;
     }
     try {
-      if (generation !== generationRef.current) return;
+      if (generation !== generationRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       const context = new AudioContext();
       contextRef.current = context;
       const blobUrl = URL.createObjectURL(
         new Blob([audio.WORKLET_SOURCE], { type: "application/javascript" }),
       );
-      await context.audioWorklet.addModule(blobUrl);
+      try {
+        await withDeadline(
+          () => context.audioWorklet.addModule(blobUrl),
+          REQUEST_TIMEOUT_MS,
+          controller.signal,
+        );
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
       if (generation !== generationRef.current) return;
-      URL.revokeObjectURL(blobUrl);
       const source = context.createMediaStreamSource(stream);
       sourceRef.current = source;
       const node = new AudioWorkletNode(context, "capture-processor");
@@ -580,11 +686,16 @@ export default function Playground({
       };
       source.connect(node);
       node.connect(context.destination);
+      clearStartupTimer();
       setPhase("connecting");
       await fetchTokenAndConnect(generation, session.StreamSession);
-    } catch {
+    } catch (error) {
       if (generation !== generationRef.current) return;
-      cleanupAudio();
+      if (error instanceof Error && error.name === "TimeoutError") {
+        startupTimedOut(generation);
+        return;
+      }
+      cancelStartup();
       // The token request handles its own failures, so what reaches here is
       // the audio graph: the microphone was already granted.
       setFailure(AUDIO_PROCESSING_FAILURE);
@@ -601,23 +712,32 @@ export default function Playground({
     try {
       retryCountRef.current += 1;
       setTokenAttemptCount(retryCountRef.current);
-      const response = await fetch(`${config.appOrigin}/api/playground/token`, {
-        method: "POST",
-        credentials: "include",
-      });
+      const { response, body } = await withDeadline(
+        async (signal) => {
+          const response = await fetch(
+            `${config.appOrigin}/api/playground/token`,
+            {
+              method: "POST",
+              credentials: "include",
+              signal,
+            },
+          );
+          const body = (await response.json().catch(() => null)) as {
+            token?: unknown;
+            expires_at?: unknown;
+            error?: { code?: unknown };
+          } | null;
+          return { response, body };
+        },
+        REQUEST_TIMEOUT_MS,
+        startupControllerRef.current?.signal,
+      );
       if (generation !== generationRef.current) return;
       if (!response.ok) {
-        let code: string | undefined;
-        try {
-          const body = (await response.json()) as {
-            error?: { code?: unknown };
-          };
-          if (typeof body?.error?.code === "string") code = body.error.code;
-        } catch {
-          // Error bodies are optional, so a malformed one must not mask status.
-        }
+        const code =
+          typeof body?.error?.code === "string" ? body.error.code : undefined;
         const failure = tokenFailure(response.status, code);
-        cleanupAudio();
+        cancelStartup();
         if (failure?.kind === "auth") {
           setAccount({ status: "signed out" });
           publishAccount({ status: "signed out" });
@@ -632,15 +752,14 @@ export default function Playground({
         setMessage("We could not start a session. Please retry.");
         return;
       }
-      const body = (await response.json()) as {
-        token?: unknown;
-        expires_at?: unknown;
-      };
-      if (generation !== generationRef.current) return;
-      if (typeof body.token !== "string" || typeof body.expires_at !== "string")
+      if (
+        typeof body?.token !== "string" ||
+        typeof body.expires_at !== "string"
+      )
         throw new Error("invalid token response");
       tokenRef.current = body.token;
       sessionRef.current = new StreamSession(workerWsUrl!, tokenRef.current, {
+        onTimeout: () => startupTimedOut(generation),
         onOpen: () => {
           if (generation !== generationRef.current) return;
           sessionRef.current?.sendCreate();
@@ -648,31 +767,51 @@ export default function Playground({
         onEvent: (event) => {
           if (generation !== generationRef.current) return;
           handleEvent(event);
+          if (event.type === "error" || event.type === "session.completed")
+            cancelStartup();
+          if (
+            event.type === "error" &&
+            (event.code === "overload" || event.code === 503)
+          ) {
+            const controller = new AbortController();
+            probeControllerRef.current = controller;
+            void reportAttempt(
+              config.appOrigin!,
+              "at_capacity",
+              fetch,
+              controller.signal,
+            );
+          }
         },
         onError: () => {
           if (generation !== generationRef.current) return;
           // See the matching rationale above closeOutcome: a late error must not
           // replace a specific terminal outcome.
           if (terminalRef.current || refusedRef.current) return;
+          const neverAccepted = sessionRef.current?.wasAccepted === false;
+          cancelStartup();
+          // Browsers report a failed upgrade as error before close. Disposal
+          // removes that close handler, so report the startup failure here.
+          if (neverAccepted) {
+            void showFleetDown(generationRef.current, true);
+            return;
+          }
           setPhase("error");
-          setMessage("The connection could not be established.");
+          setMessage(terminalMessage(1006, drainingRef.current));
         },
         onClose: (event) => {
           if (generation !== generationRef.current) return;
-          tokenRef.current = undefined;
-          clearFinishTimeout();
-          cleanupAudio();
-          // Reaching nothing at all is the fleet being stopped, not a dropped
-          // connection (#200). It takes the same path as a fleet-down found
-          // before the attempt, so the visit is counted and "Try again" stops
-          // offering itself after several refusals.
+          const accepted = sessionRef.current?.wasAccepted ?? false;
+          cancelStartup();
+          // Preserve the existing refusal budget and attempt counting without
+          // treating a failed handshake as evidence of a stopped service.
           if (
-            neverReached(event.code, sessionRef.current?.wasAccepted ?? false, {
+            neverReached(event.code, accepted, {
               terminal: terminalRef.current,
               refused: refusedRef.current,
             })
           ) {
-            void showFleetDown(generation);
+            void showFleetDown(generationRef.current, true);
             return;
           }
           const outcome = closeOutcome(event.code, drainingRef.current, {
@@ -687,9 +826,13 @@ export default function Playground({
           }
         },
       });
-    } catch {
+    } catch (error) {
       if (generation !== generationRef.current) return;
-      cleanupAudio();
+      if (error instanceof Error && error.name === "TimeoutError") {
+        startupTimedOut(generation);
+        return;
+      }
+      cancelStartup();
       setPhase("error");
       setMessage("We could not start a session. Please retry.");
     }
@@ -736,11 +879,8 @@ export default function Playground({
   };
   const reset = (preserveAttemptCount = false) => {
     interactedRef.current = true;
-    generationRef.current += 1;
+    cancelStartup();
     const generation = generationRef.current;
-    sessionRef.current?.dispose();
-    sessionRef.current = undefined;
-    clearFinishTimeout();
     setStream({ transcript: emptyTranscript() });
     setExported(false);
     followRef.current = true;
@@ -773,8 +913,14 @@ export default function Playground({
     setMessage("");
     if (!isConfigured()) return;
     const appOrigin = config.appOrigin!;
+    const controller = new AbortController();
+    probeControllerRef.current = controller;
     void (async () => {
-      const nextFleetState = await fetchFleetStatus(appOrigin);
+      const nextFleetState = await fetchFleetStatus(
+        appOrigin,
+        fetch,
+        controller.signal,
+      );
       if (generation !== generationRef.current) return;
       setFleetState(nextFleetState);
       if (nextFleetState === "down") await showFleetDown(generation);
@@ -787,8 +933,10 @@ export default function Playground({
   const visibleSpeakers = Object.keys({ ...transcript.speakers, ...speakers })
     .filter((speaker) => /^speaker_[0-3]$/.test(speaker))
     .sort();
-  const hasResults = visibleSpeakers.length > 0;
-  const clearLabel = hasResults ? CLEAR_AND_START_OVER : undefined;
+  const hasResults = Object.values(transcript.speakers).some(
+    (speaker) =>
+      speaker.length > 0 || speaker.openWord.trim().length > 0 || speaker.gap,
+  );
   const durationLabel =
     durationSeconds === undefined
       ? undefined
@@ -850,7 +998,13 @@ export default function Playground({
   // The server shell in page.tsx renders the static copy and the layout's one
   // <main>; this island renders only the states that change (#119, #151).
   return (
-    <>
+    <div
+      data-session-view={
+        phase === "streaming" || phase === "finishing" || hasResults
+          ? "working"
+          : undefined
+      }
+    >
       {phase === "not configured" ? (
         <State
           headingRef={stateHeadingRef}
@@ -858,9 +1012,7 @@ export default function Playground({
           detail="This page needs its dashboard origin and worker connection before a session can start."
         />
       ) : null}
-      {phase !== "not configured" && phase !== "sign in" ? (
-        <AccountStatus account={account} />
-      ) : null}
+      {active ? <AccountStatus account={account} /> : null}
       {phase === "sign in" ? (
         <State
           headingRef={stateHeadingRef}
@@ -879,10 +1031,12 @@ export default function Playground({
                   }
           }
           action={
-            tokenFailureState?.retryable &&
-            tokenAttemptCount < MAX_TOKEN_ATTEMPTS
-              ? retry
-              : undefined
+            hasResults
+              ? undefined
+              : tokenFailureState?.retryable &&
+                  tokenAttemptCount < MAX_TOKEN_ATTEMPTS
+                ? retry
+                : undefined
           }
           followup={
             tokenFailureState?.retryable &&
@@ -895,8 +1049,8 @@ export default function Playground({
       {phase === "fleet down" ? (
         <State
           headingRef={stateHeadingRef}
-          title={FLEET_DOWN_TITLE}
-          detail={FLEET_DOWN_DETAIL}
+          title={failure?.title ?? FLEET_DOWN_TITLE}
+          detail={failure?.detail ?? FLEET_DOWN_DETAIL}
           followup={
             refusedPresses >= MAX_REFUSED_PRESSES
               ? REFUSED_RETRY_STOPPED
@@ -906,9 +1060,10 @@ export default function Playground({
           }
           waitlist
           action={
-            refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
+            !hasResults && refusedPresses < MAX_REFUSED_PRESSES
+              ? () => reset()
+              : undefined
           }
-          actionLabel={clearLabel}
         />
       ) : null}
       {phase === "at capacity" ? (
@@ -922,9 +1077,10 @@ export default function Playground({
               : undefined
           }
           action={
-            refusedPresses < MAX_REFUSED_PRESSES ? () => reset() : undefined
+            !hasResults && refusedPresses < MAX_REFUSED_PRESSES
+              ? () => reset()
+              : undefined
           }
-          actionLabel={clearLabel}
         />
       ) : null}
       {phase === "error" ? (
@@ -935,14 +1091,15 @@ export default function Playground({
           }
           detail={tokenFailureState?.detail ?? failure?.detail ?? message}
           action={
-            tokenFailureState?.retryable &&
-            tokenAttemptCount < MAX_TOKEN_ATTEMPTS
-              ? retry
-              : tokenFailureState
-                ? undefined
-                : () => reset()
+            hasResults
+              ? undefined
+              : tokenFailureState?.retryable &&
+                  tokenAttemptCount < MAX_TOKEN_ATTEMPTS
+                ? retry
+                : tokenFailureState
+                  ? undefined
+                  : () => reset()
           }
-          actionLabel={clearLabel}
           followup={
             tokenFailureState?.retryable &&
             tokenAttemptCount >= MAX_TOKEN_ATTEMPTS
@@ -957,8 +1114,7 @@ export default function Playground({
           title={noSpeech ? NO_SPEECH_TITLE : "Session complete"}
           detail={message}
           followup={durationLabel}
-          action={() => reset()}
-          actionLabel={clearLabel}
+          action={hasResults ? undefined : () => reset()}
         />
       ) : null}
       {phase === "unconfirmed" ? (
@@ -967,8 +1123,7 @@ export default function Playground({
           title={FINISH_TIMEOUT_TITLE}
           detail={FINISH_TIMEOUT_DETAIL}
           followup={durationLabel}
-          action={() => reset()}
-          actionLabel={clearLabel}
+          action={hasResults ? undefined : () => reset()}
         />
       ) : null}
       {active ? (
@@ -989,6 +1144,22 @@ export default function Playground({
               Start microphone
             </button>
           )}
+          {phase === "checking" ||
+          phase === "requesting mic" ||
+          phase === "connecting" ? (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => {
+                cancelStartup();
+                restoreFocusRef.current = true;
+                setMessage("");
+                setPhase(account.status === "signed out" ? "sign in" : "idle");
+              }}
+            >
+              Cancel start
+            </button>
+          ) : null}
           {phase === "streaming" || phase === "finishing" ? (
             <button
               ref={finishButtonRef}
@@ -1011,7 +1182,6 @@ export default function Playground({
           ) : null}
         </div>
       ) : null}
-      {staticSections}
       {phase === "streaming" ? (
         <SessionStrip
           level={level}
@@ -1031,7 +1201,10 @@ export default function Playground({
         id="playground-status"
         role="status"
         className={`${styles.status} ${
-          phase === "streaming" && !silent ? styles.srOnly : ""
+          (phase === "streaming" && !silent) ||
+          (phase === "idle" && account.status === "signed out")
+            ? styles.srOnly
+            : ""
         }`}
       >
         {!active
@@ -1042,7 +1215,7 @@ export default function Playground({
               ? PHASE_STATUS.silent
               : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
       </p>
-      {active ? (
+      {active && phase !== "idle" ? (
         <>
           {/* The observed delay is a detail of the running session, not its
                 headline (#188). */}
@@ -1058,7 +1231,7 @@ export default function Playground({
           ) : null}
         </>
       ) : null}
-      {hasResults ? (
+      {hasResults || (active && visibleSpeakers.length > 0) ? (
         <section
           className={styles.results}
           aria-labelledby="transcript-heading"
@@ -1078,10 +1251,12 @@ export default function Playground({
               </li>
             ))}
           </ul>
-          <p className={styles.legend}>
-            <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
-            {OPEN_WORD_LEGEND}
-          </p>
+          {active ? (
+            <p className={styles.legend}>
+              <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
+              {OPEN_WORD_LEGEND}
+            </p>
+          ) : null}
           {/* A focusable scroll area so keyboard users can scroll it. It is
                 not a live region: words are never read out as they arrive. */}
           {transcriptTrimmed ? (
@@ -1151,6 +1326,17 @@ export default function Playground({
           >
             {resultNote.text}
           </p>
+          {!active ? (
+            <div className={styles.controls}>
+              <button
+                type="button"
+                className={styles.primary}
+                onClick={() => reset()}
+              >
+                {CLEAR_AND_START_OVER}
+              </button>
+            </div>
+          ) : null}
           {/* The next step once the session is over: the transcript above is
                 the only copy, and the account lives in the dashboard (#189).
                 It promises nothing about session history while storage is off
@@ -1163,7 +1349,10 @@ export default function Playground({
           ) : null}
         </section>
       ) : null}
-    </>
+      <div className={styles.explanations} hidden={active && phase !== "idle"}>
+        {staticSections}
+      </div>
+    </div>
   );
 }
 

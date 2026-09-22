@@ -69,8 +69,14 @@ test("announces phases, focuses a refusal and returns focus to Start", async ({
   ).toBeFocused();
   await expect(status).toHaveText("");
 
-  // The refused session had already transcribed a word, so the action names
-  // what it discards (#146).
+  // Preserve the earned transcript before offering the destructive reset.
+  await page
+    .getByRole("button", { name: "Copy transcript", exact: true })
+    .focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Download transcript", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Clear transcript and start over" }),
