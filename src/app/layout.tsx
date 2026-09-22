@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { SiteFooter, SiteHeader } from "@/design/site-chrome";
 import { HeaderAccount } from "./header-account";
@@ -27,6 +27,14 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DESCRIPTION,
   }),
+};
+
+// The browser's own chrome and the platform's form and scrollbar colours:
+// ink mode, whatever the system setting is. The value is --color-bg for ink in
+// src/design/tokens.css, and tests/viewport.test.ts fails if the two drift.
+export const viewport: Viewport = {
+  themeColor: "#1a1a18",
+  colorScheme: "dark",
 };
 
 // The playground is an app surface, so it takes the identity's ink mode; the
