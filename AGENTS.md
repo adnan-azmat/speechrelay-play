@@ -71,9 +71,10 @@ pnpm install --frozen-lockfile
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-CI runs exactly that on every push, plus text hygiene on changed files and the
+CI runs exactly that on every push to `main` and every pull request, plus text hygiene on changed files and the
 Chromium e2e job; Firefox and WebKit run only on manual dispatch and releases.
-It must be green on every commit.
+It must be green on every push. The Dependency audit runs weekly and when
+`package.json` or the lockfile changes.
 
 The local build goes through Next's **WASM SWC fallback** (this login node's
 glibc is older than 2.29). That is environmental. **Never quote a local build as

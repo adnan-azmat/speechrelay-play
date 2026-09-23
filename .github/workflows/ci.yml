@@ -2,14 +2,22 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   release:
     types: [published]
 
+# Actions minutes are metered: CI runs on main and on pull requests only, and a
+# newer push cancels the older run instead of both running to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +33,7 @@ jobs:
 
   hygiene:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +57,7 @@ jobs:
 
   e2e-chromium:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       NEXT_PUBLIC_APP_ORIGIN: https://playground.example.test
       NEXT_PUBLIC_WORKER_WS_URL: wss://worker.example.test/session
@@ -64,6 +74,7 @@ jobs:
   e2e-other-browsers:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       NEXT_PUBLIC_APP_ORIGIN: https://playground.example.test
       NEXT_PUBLIC_WORKER_WS_URL: wss://worker.example.test/session
