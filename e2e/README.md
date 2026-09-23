@@ -34,9 +34,11 @@ arrives` — because the page stays on "Finishing the session" once the clock is
 - **Never marking a transcript as exported** fails
   `tests/playground-lifecycle.test.tsx` — `goes away once the transcript has
 been copied` — because the leave guard stays registered after a copy. Measured
-  2026-09-18: 1 failed, 2 passed. `finishing.spec.ts` checks the same guard in
-  a real browser by recording `beforeunload` registration, which is the only
-  part of it a headless run can observe; the prompt itself is the browser's.
+  2026-09-18: 1 failed, 2 passed. `leave-prompt.spec.ts` observes the
+  browser's own prompt in headless Chromium: after a user gesture, Playwright
+  reports it as a `beforeunload` dialog. Measured 2026-09-23: forcing the guard
+  off fails the reload/header-link test (1 failed, 2 passed); ignoring the
+  export fails the download test (1 failed, 2 passed).
 
 Both mutations were typechecked clean before running, so each one really
 compiled. Note what the second gate does and does not prove: because `reset()`
