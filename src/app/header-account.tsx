@@ -1,7 +1,11 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { AccountSignIn, AccountSignedIn } from "@/design/site-chrome";
+import {
+  AccountSignIn,
+  AccountSignedIn,
+  SiteFooter,
+} from "@/design/site-chrome";
 import { signInUrl, signOutUrl } from "@/lib/account";
 import {
   accountServerSnapshot,
@@ -19,12 +23,16 @@ import { config } from "@/lib/config";
  * It reads the answer the playground already fetched rather than asking again:
  * one request, one opinion about the session.
  */
-export function HeaderAccount() {
-  const account = useSyncExternalStore(
+function useAccount() {
+  return useSyncExternalStore(
     subscribeToAccount,
     accountSnapshot,
     accountServerSnapshot,
   );
+}
+
+export function HeaderAccount() {
+  const account = useAccount();
   const appOrigin = config.appOrigin;
   if (!appOrigin) return null;
 
@@ -45,4 +53,25 @@ export function HeaderAccount() {
     return <AccountSignIn href={signInUrl(appOrigin)} />;
   }
   return null;
+}
+
+/**
+ * The footer's access route, from the same answer as the header (#185), so a
+ * signed-in visitor is not offered "Dashboard" at the top of the page and
+ * "Sign in" at the bottom. Until the answer arrives it offers the sign-in
+ * route, which is a link rather than a claim about the session.
+ */
+export function AccountFooter({
+  legalLinks,
+}: {
+  legalLinks: readonly { href: string; label: string }[];
+}) {
+  const account = useAccount();
+  const appOrigin = config.appOrigin;
+  const access = !appOrigin
+    ? undefined
+    : account.status === "signed in"
+      ? { href: `${appOrigin}/dashboard`, label: "Dashboard" }
+      : { href: signInUrl(appOrigin), label: "Sign in" };
+  return <SiteFooter current="play" legalLinks={legalLinks} access={access} />;
 }

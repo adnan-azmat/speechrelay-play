@@ -43,6 +43,9 @@ test("a signed-out visitor is told to sign in and never asked for the microphone
   );
   await expect(header).not.toContainText("Sign out");
   await expect(
+    page.getByRole("navigation", { name: "Access" }).getByRole("link"),
+  ).toHaveAttribute("href", `${appOrigin}/playground`);
+  await expect(
     page.getByRole("button", { name: "Start microphone" }),
   ).toHaveCount(0);
   expect(await page.evaluate(() => window.__getUserMediaCalls)).toBe(0);
@@ -65,6 +68,10 @@ test("a signed-in visitor sees their account and starts with one click", async (
   // Identity is in the shared header now, in the same place on all four sites.
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account).toContainText("Ada");
+  // The footer agrees with the header about the session (#185).
+  await expect(
+    page.getByRole("navigation", { name: "Access" }).getByRole("link"),
+  ).toHaveText("Dashboard");
   await expect(
     account.getByRole("link", { name: "Dashboard" }),
   ).toHaveAttribute("href", `${appOrigin}/dashboard`);
