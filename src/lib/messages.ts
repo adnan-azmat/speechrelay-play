@@ -51,6 +51,11 @@ export const PHASE_STATUS = {
     "Listening, but no sound is reaching SpeechRelay from your microphone. Check that it is not muted and that the right microphone is selected in your browser or system settings.",
   finishing: "Finishing the session and waiting for the final transcript.",
 };
+// Shared by the token route's refusal and the account line shown before Start
+// (#226), so a spent allowance reads the same wherever it is found.
+export const EXHAUSTED_TITLE = "You have used all of your free playground time";
+export const EXHAUSTED_DETAIL =
+  "This account's free playground allowance is used up. Signing in again will not add more.";
 export const LEVEL_SOUND = "Hearing sound";
 export const LEVEL_QUIET = "Quiet";
 
@@ -278,9 +283,8 @@ export function tokenFailure(
   if (status === 403 && code === "playground_lifetime_exhausted")
     return {
       kind: "exhausted",
-      title: "You have used all of your free playground time",
-      detail:
-        "This account's free playground allowance is used up. Signing in again will not add more.",
+      title: EXHAUSTED_TITLE,
+      detail: EXHAUSTED_DETAIL,
       retryable: false,
       signIn: false,
     };

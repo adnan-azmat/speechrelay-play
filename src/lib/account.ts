@@ -1,4 +1,14 @@
 import { REQUEST_TIMEOUT_MS, withDeadline } from "./deadline";
+import { EXHAUSTED_TITLE } from "./messages";
+
+/** A signed-in account with no free time left: Start would only be refused. */
+export function allowanceSpent(account: Account): boolean {
+  return (
+    account.status === "signed in" &&
+    account.remainingSeconds !== null &&
+    account.remainingSeconds <= 0
+  );
+}
 
 export type Account =
   | { status: "checking" }
@@ -92,9 +102,11 @@ export function signOutUrl(appOrigin: string, returnTo: string): string {
 /**
  * The allowance in words a person uses, rounded DOWN to the minute so the page
  * never promises more time than the gate will grant. Under a minute it says so
- * rather than rounding to "0 minutes", which reads as nothing left.
+ * rather than rounding to "0 minutes", which reads as nothing left. At zero
+ * nothing is left, and the token route will refuse a Start (#226).
  */
 export function remainingLabel(seconds: number): string {
+  if (seconds <= 0) return EXHAUSTED_TITLE;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 1) return "less than a minute of free playground time left";
   return `about ${minutes} ${minutes === 1 ? "minute" : "minutes"} of free playground time left`;

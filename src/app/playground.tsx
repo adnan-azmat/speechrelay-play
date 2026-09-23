@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  allowanceSpent,
   fetchAccount,
   remainingLabel,
   signInUrl,
@@ -21,6 +22,7 @@ import { config, isConfigured } from "@/lib/config";
 import { fetchFleetStatus, reportAttempt, type FleetState } from "@/lib/fleet";
 import {
   ACCOUNT_CHECK_FAILED,
+  EXHAUSTED_DETAIL,
   START_TIMEOUT,
   AT_CAPACITY_DETAIL,
   AT_CAPACITY_TITLE,
@@ -1130,7 +1132,10 @@ export default function Playground({
         <div className={styles.controls}>
           {/* Once audio flows, Finish takes the primary place: Start cannot
                 be used again until the session ends. */}
-          {(phase === "idle" && account.status === "signed out") ||
+          {/* A spent allowance hides Start rather than invite a refusal, and
+                is never a sign-in prompt (#89, #226). */}
+          {(phase === "idle" &&
+            (account.status === "signed out" || allowanceSpent(account))) ||
           phase === "streaming" ||
           phase === "finishing" ? null : (
             <button
@@ -1202,7 +1207,8 @@ export default function Playground({
         role="status"
         className={`${styles.status} ${
           (phase === "streaming" && !silent) ||
-          (phase === "idle" && account.status === "signed out")
+          (phase === "idle" &&
+            (account.status === "signed out" || allowanceSpent(account)))
             ? styles.srOnly
             : ""
         }`}
@@ -1211,9 +1217,11 @@ export default function Playground({
           ? ""
           : phase === "idle" && account.status === "signed out"
             ? PHASE_STATUS.signedOut
-            : phase === "streaming" && silent
-              ? PHASE_STATUS.silent
-              : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
+            : phase === "idle" && allowanceSpent(account)
+              ? EXHAUSTED_DETAIL
+              : phase === "streaming" && silent
+                ? PHASE_STATUS.silent
+                : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
       </p>
       {active && phase !== "idle" ? (
         <>
@@ -1368,9 +1376,14 @@ function AccountStatus({ account }: { account: Account }) {
   const appOrigin = config.appOrigin;
   if (!appOrigin) return null;
   if (account.status === "signed in") {
-    return account.remainingSeconds === null ? null : (
+    if (account.remainingSeconds === null) return null;
+    // The refusal's own sentence says "used up" plainly; the label would
+    // only repeat it.
+    return (
       <p className={styles.account}>
-        {remainingLabel(account.remainingSeconds)}
+        {allowanceSpent(account)
+          ? EXHAUSTED_DETAIL
+          : remainingLabel(account.remainingSeconds)}
       </p>
     );
   }

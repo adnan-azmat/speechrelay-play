@@ -97,7 +97,7 @@ vi.mock("@/lib/session", () => ({
 }));
 
 import Playground from "@/app/playground";
-import { COPY_TRANSCRIPT_SO_FAR } from "@/lib/messages";
+import { COPY_TRANSCRIPT_SO_FAR, EXHAUSTED_DETAIL } from "@/lib/messages";
 
 type Element = {
   props?: { children?: unknown; onClick?: () => Promise<void> };
@@ -347,6 +347,35 @@ describe("startup cancellation", () => {
     expect(microphone).not.toHaveBeenCalled();
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("hides Start once the account's allowance is spent (#226)", async () => {
+    const render = async (remainingSeconds: number) => {
+      accountCheck.mockResolvedValue({
+        status: "signed in",
+        name: null,
+        provider: null,
+        remainingSeconds,
+      });
+      hooks.cursor = 0;
+      hooks.effects = [];
+      hooks.values = [];
+      Playground();
+      for (const effect of hooks.effects) effect.callback();
+      await Promise.resolve();
+      await Promise.resolve();
+      hooks.cursor = 0;
+      return JSON.stringify(Playground(), (_key, value) =>
+        typeof value === "function" ? undefined : value,
+      );
+    };
+    const spent = await render(0);
+    expect(spent).not.toContain("Start microphone");
+    expect(spent).toContain(EXHAUSTED_DETAIL);
+    expect(spent).not.toContain("Sign in");
+    const nearlySpent = await render(59);
+    expect(nearlySpent).toContain("Start microphone");
+    expect(nearlySpent).not.toContain(EXHAUSTED_DETAIL);
   });
 
   it("does not request a microphone or token for an unknown account", async () => {

@@ -6,6 +6,7 @@ import {
   signInUrl,
   signOutUrl,
 } from "@/lib/account";
+import { EXHAUSTED_TITLE } from "@/lib/messages";
 
 const appOrigin = "https://app.example.test";
 const answer = (body: string, status = 200) =>
@@ -42,8 +43,11 @@ describe("the free allowance (#197)", () => {
     expect(remainingLabel(930)).toContain("about 15 minutes of");
     // Under a minute says so: "0 minutes" reads as nothing left, and there is
     // still a session's worth of seconds here.
-    expect(remainingLabel(40)).toContain("less than a minute");
-    expect(remainingLabel(0)).toContain("less than a minute");
+    expect(remainingLabel(60)).toContain("about 1 minute of");
+    expect(remainingLabel(59)).toContain("less than a minute");
+    expect(remainingLabel(1)).toContain("less than a minute");
+    // At zero the token route refuses, so the label must not promise time.
+    expect(remainingLabel(0)).toBe(EXHAUSTED_TITLE);
   });
 });
 
