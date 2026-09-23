@@ -39,13 +39,23 @@ describe("the free allowance (#197)", () => {
   it("rounds down to the minute, so it never promises time the gate refuses", () => {
     // 119 seconds is one minute and 59 seconds: saying "about 2 minutes" would
     // offer more than issuance will clamp to.
-    expect(remainingLabel(119)).toContain("about 1 minute of");
-    expect(remainingLabel(930)).toContain("about 15 minutes of");
+    expect(remainingLabel(119)).toBe(
+      "About 1 minute of free playground time left",
+    );
+    expect(remainingLabel(930)).toBe(
+      "About 15 minutes of free playground time left",
+    );
     // Under a minute says so: "0 minutes" reads as nothing left, and there is
     // still a session's worth of seconds here.
-    expect(remainingLabel(60)).toContain("about 1 minute of");
-    expect(remainingLabel(59)).toContain("less than a minute");
-    expect(remainingLabel(1)).toContain("less than a minute");
+    expect(remainingLabel(60)).toBe(
+      "About 1 minute of free playground time left",
+    );
+    expect(remainingLabel(59)).toBe(
+      "Less than a minute of free playground time left",
+    );
+    expect(remainingLabel(1)).toBe(
+      "Less than a minute of free playground time left",
+    );
     // At zero the token route refuses, so the label must not promise time.
     expect(remainingLabel(0)).toBe(EXHAUSTED_TITLE);
   });

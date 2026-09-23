@@ -108,6 +108,6 @@ export function signOutUrl(appOrigin: string, returnTo: string): string {
 export function remainingLabel(seconds: number): string {
   if (seconds <= 0) return EXHAUSTED_TITLE;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 1) return "less than a minute of free playground time left";
-  return `about ${minutes} ${minutes === 1 ? "minute" : "minutes"} of free playground time left`;
+  if (minutes < 1) return "Less than a minute of free playground time left";
+  return `About ${minutes} ${minutes === 1 ? "minute" : "minutes"} of free playground time left`;
 }
