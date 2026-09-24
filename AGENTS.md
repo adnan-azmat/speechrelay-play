@@ -313,6 +313,9 @@ Rewriting `page.module.css` by range once deleted `.srOnly` and put "(last word 
 **Playwright is pinned to `@playwright/test@1.61.1`.**
 Its chromium revision 1228 is cached on the host; bumping it needs a browser download.
 
+**An issue number in a stylesheet comment trips the token test.**
+`tests/page-style.test.ts` forbids hex colours with `/#[0-9a-f]{3,8}/`, so a comment such as `(#231)` fails it. Write "issue 231" in CSS.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
