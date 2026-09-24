@@ -21,14 +21,18 @@ const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map(
 describe("site navigation", () => {
   it("renders the product destinations in the header and the footer, and no dead link", () => {
     const destinations = DESTINATIONS.map((destination) => destination.href);
-    // The lock-up, then the header's destinations, then the footer's: since
-    // #185 the footer lists them too, so a reader who reaches the bottom of
-    // the page has a way on other than the back button.
+    // The header's destinations, then the footer's: since #185 the footer
+    // lists them too, so a reader who reaches the bottom of the page has a way
+    // on other than the back button.
     expect(hrefs.filter((href) => destinations.includes(href))).toEqual([
-      "https://www.speechrelay.online",
       ...destinations,
       ...destinations,
     ]);
+    // Home is the lock-up's link, in the header and the footer, and not a
+    // separate "Product" destination (owner, 2026-09-24).
+    expect(
+      hrefs.filter((href) => href === "https://www.speechrelay.online"),
+    ).toHaveLength(2);
     for (const site of SITES.filter((site) => !site.live))
       expect(hrefs, `unexpected link to ${site.href}`).not.toContain(site.href);
     // The dashboard is access now, carried by the account slot, not a

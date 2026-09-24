@@ -2,9 +2,18 @@
   box-sizing: border-box;
 }
 
-/* The page column and the heading scale come from the shared design system:
-   ink surfaces take --layout-wide, and h1 takes the display step. Only the
-   playground's own narrow headline measure and margin live here. */
+/* The heading scale comes from the shared design system. The page column does
+   not: ink surfaces default to --layout-wide for the dashboard's tables, but
+   the playground is one card, and a wide chrome over a centred card put the
+   lock-up and the card on different edges (owner, 2026-09-24). The column is
+   the card's own width, so the header, the card and the footer share both
+   edges, as the page column does on the paper sites. It is set on body, not
+   :root, so it does not depend on stylesheet order against tokens.css. */
+body {
+  --layout-page: 47.5rem;
+}
+
+/* The playground's own narrow headline measure and margin. */
 h1 {
   max-width: 620px;
   margin: var(--space-1) 0 var(--space-4);
