@@ -59,6 +59,9 @@ describe("before any button press", () => {
   it("states the sign-in requirement and its providers", () => {
     const text = textOf(pageHtml);
     expect(text).toContain("Sign in with Google or GitHub");
+    // #49: the other speaker never signed anything; this line and the
+    // privacy policy are where they are covered.
+    expect(text).toContain("Tell anyone else you record.");
     const startIndex = text.indexOf("Start microphone");
     // The static site can render an honest "not configured" state in CI and
     // on a fresh checkout. When the action exists, all preflight obligations
