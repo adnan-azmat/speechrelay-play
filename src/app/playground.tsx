@@ -45,6 +45,7 @@ import {
   NO_SPEECH_DETAIL,
   NO_SPEECH_TITLE,
   OPEN_DASHBOARD,
+  VIEW_IN_HISTORY,
   OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
@@ -1366,10 +1367,16 @@ export default function Playground({
                 one was recorded (#107). */}
           {!active && config.appOrigin ? (
             <p className={styles.transcriptNotice}>
+              {recorded ? (
+                <>
+                  <a href={`${config.appOrigin}/dashboard/sessions`}>
+                    {VIEW_IN_HISTORY}
+                  </a>
+                  , or{" "}
+                </>
+              ) : null}
               <a href={`${config.appOrigin}/dashboard`}>{OPEN_DASHBOARD}</a> for
-              {recorded
-                ? " your account, usage and saved sessions."
-                : " your account and usage."}
+              your account and usage.
             </p>
           ) : null}
         </section>

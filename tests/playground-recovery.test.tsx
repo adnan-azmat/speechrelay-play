@@ -11,6 +11,7 @@ import {
   NO_SPEECH_DETAIL,
   NO_SPEECH_TITLE,
   OPEN_DASHBOARD,
+  VIEW_IN_HISTORY,
   OPEN_WORD_NOTE,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
@@ -290,6 +291,36 @@ describe("playground recovery", () => {
     expect(text(handoff)).toContain(OPEN_DASHBOARD);
     expect(text(done)).toContain(TRANSCRIPT_NOT_SAVED);
     expect(text(done)).not.toMatch(/view sessions/i);
+  });
+
+  // #189 after the storage release: a recorded session links to the history
+  // page itself, with no session id in the cross-site URL.
+  it("offers session history after a recorded session", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        token: "token",
+        expires_at: "2099-01-01",
+        store_content: true,
+        retention_seconds: 2592000,
+      }),
+    }));
+    const handlers = await startSession();
+    handlers?.onEvent({ type: "session.accepted", session_id: "s-123" });
+    handlers?.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "saved words",
+    });
+    handlers?.onEvent({ type: "session.completed" });
+    const history = find(
+      render(),
+      (element) =>
+        element.props?.href ===
+        "https://dashboard.example.test/dashboard/sessions",
+    );
+    expect(text(history)).toBe(VIEW_IN_HISTORY);
   });
 
   // #147: the phase and speaker-status names are the code's vocabulary; a

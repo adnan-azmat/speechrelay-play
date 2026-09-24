@@ -84,6 +84,42 @@ test("hands a finished session to the dashboard", async ({ page }) => {
   assertNoUnexpectedApiRequests();
 });
 
+// #189 after the storage release: a recorded session links to the history
+// page, and the link carries no session id.
+test("offers session history after a recorded session", async ({ page }) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page, {
+    body: {
+      token: "test-only-value",
+      expires_at: "2099-01-01T00:00:00.000Z",
+      store_content: true,
+      retention_seconds: 2592000,
+    },
+  });
+  await seedTranscript(page);
+  await page.evaluate(() =>
+    window.__driveSocket({ type: "session.completed" }),
+  );
+  const history = page.getByRole("link", { name: "View in session history" });
+  await expect(history).toHaveAttribute(
+    "href",
+    "https://playground.example.test/dashboard/sessions",
+  );
+  await expect(
+    page.getByRole("link", { name: "Open dashboard" }),
+  ).toBeVisible();
+  const shots = process.env.SHOT_DIR;
+  if (shots) {
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await history.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${shots}/history-${width}.png` });
+    }
+  }
+  await history.focus();
+  await expect(history).toBeFocused();
+  assertNoUnexpectedApiRequests();
+});
+
 test("copies the completed transcript locally", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: "http://127.0.0.1:3100",

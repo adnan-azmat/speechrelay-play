@@ -154,6 +154,9 @@ export const TRANSCRIPT_NOT_SAVED =
 // #189: after a session the visitor has a transcript and no clear next step,
 // and the dashboard is where their account is.
 export const OPEN_DASHBOARD = "Open dashboard";
+// Offered only when this session was recorded; the page lists every saved
+// session, so the link carries no session id (#189).
+export const VIEW_IN_HISTORY = "View in session history";
 // The conversation shows only recent turns so a long session does not grow the
 // DOM without bound; copy and download still carry the whole transcript (#142).
 export const TRANSCRIPT_TRIMMED =
