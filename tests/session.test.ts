@@ -122,6 +122,19 @@ describe("StreamSession", () => {
     });
   });
 
+  it("asks to record only with a retention from the token grant", () => {
+    const { session, socket } = createSession();
+
+    session.sendCreate(2592000);
+
+    expect(JSON.parse(socket.sent[0] as string)).toEqual(
+      expect.objectContaining({
+        store_content: true,
+        retention_seconds: 2592000,
+      }),
+    );
+  });
+
   it("sends expected_num_speakers as a number instead of auto", () => {
     const { session, socket } = createSession();
 

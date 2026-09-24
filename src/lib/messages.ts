@@ -29,10 +29,9 @@ export const HOW_IT_WORKS_STEPS = [
   "Talk, alone or with one other person. The transcript appears as you speak, separated by speaker.",
   "Press Finish session for the final transcript, then copy or download it.",
 ];
-// Keep in step with the published privacy policy: when session storage ships
-// (#99), this sentence changes in the same release as the legal copy.
+// Keep in step with the privacy policy and the docs' retention page (#107).
 export const HOW_IT_WORKS_AUDIO =
-  "Your audio is sent to SpeechRelay to transcribe it during the session. Session storage is not yet available, and today no audio or transcript is stored, so keep a copy of anything you need.";
+  "Your audio is sent to SpeechRelay to transcribe it. The audio and transcript are kept in your account for 30 days unless you choose a different period or turn storage off in your dashboard, where you can also delete them at any time.";
 export const AVAILABILITY_NOTE =
   "The playground has limited availability, so a session may be refused.";
 
@@ -148,11 +147,12 @@ export const TRANSCRIPT_UNCONFIRMED =
   "This session ended before SpeechRelay confirmed the final transcript. The text shown may not include everything that was said.";
 // Until session storage ships (#99), a transcript exists only in this tab.
 // The words match the dashboard's Sessions page, which says the same thing.
+export const TRANSCRIPT_KEPT =
+  "A copy is kept in your account. It appears on the dashboard's Sessions page a few minutes after the session ends.";
 export const TRANSCRIPT_NOT_SAVED =
   "Not saved. Download this transcript before you leave — it is the only copy.";
 // #189: after a session the visitor has a transcript and no clear next step,
-// and the dashboard is where their account is. Nothing is stored yet, so this
-// link promises nothing about history.
+// and the dashboard is where their account is.
 export const OPEN_DASHBOARD = "Open dashboard";
 // The conversation shows only recent turns so a long session does not grow the
 // DOM without bound; copy and download still carry the whole transcript (#142).

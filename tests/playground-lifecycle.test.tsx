@@ -17,6 +17,7 @@ const sessions = vi.hoisted(
   () =>
     [] as { dispose: ReturnType<typeof vi.fn>; handlers: SessionHandlers }[],
 );
+const created = vi.hoisted(() => [] as (number | undefined)[]);
 
 vi.mock("react", () => ({
   memo: (component: unknown) => component,
@@ -90,7 +91,9 @@ vi.mock("@/lib/session", () => ({
       return 0;
     }
 
-    sendCreate() {}
+    sendCreate(retentionSeconds?: number) {
+      created.push(retentionSeconds);
+    }
     finish() {}
     cancel() {}
   },
@@ -134,6 +137,7 @@ beforeEach(() => {
   hooks.refs = [];
   hooks.values = [];
   sessions.length = 0;
+  created.length = 0;
   attemptReport.mockClear();
   vi.stubGlobal("fetch", async () => ({
     ok: true,
@@ -189,6 +193,30 @@ describe("playground lifecycle", () => {
 
     expect(sessions[0]!.dispose).toHaveBeenCalledTimes(1);
     expect(hooks.values[0]).toBe(phase);
+  });
+
+  it("asks to record with the retention the token grant carries", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        token: "token",
+        expires_at: "2099-01-01",
+        store_content: true,
+        retention_seconds: 604800,
+      }),
+    }));
+    await startSession();
+    sessions[0]!.handlers.onOpen?.();
+
+    expect(created).toEqual([604800]);
+  });
+
+  it("does not ask to record when the grant has no retention", async () => {
+    await startSession();
+    sessions[0]!.handlers.onOpen?.();
+
+    expect(created).toEqual([undefined]);
   });
 });
 

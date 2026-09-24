@@ -67,6 +67,7 @@ import {
   TRANSCRIPT_GAP,
   TRANSCRIPT_HEADING,
   TRANSCRIPT_NOTE_PREFIX,
+  TRANSCRIPT_KEPT,
   TRANSCRIPT_NOT_SAVED,
   TRANSCRIPT_TRIMMED,
   TRANSCRIPT_UNCONFIRMED,
@@ -222,6 +223,9 @@ export default function Playground({
   // Copy and download are the only ways a transcript outlives this tab, so the
   // page warns before leaving until one of them has been used (#187).
   const [exported, setExported] = useState(false);
+  // True when this session's grant asked the worker to keep a copy in the
+  // account (#107). Only then is the tab not the only copy.
+  const [recorded, setRecorded] = useState(false);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -434,11 +438,10 @@ export default function Playground({
     if (view && followRef.current) view.scrollTop = view.scrollHeight;
   }, [transcript]);
 
-  // Nothing is stored yet, so a transcript exists only in this tab and a
-  // reload or a closed tab destroys it. Until it has been copied or
-  // downloaded, the browser's own leave prompt is the last chance to keep it
-  // (#187). It goes away once storage ships with #99.
-  const unsaved = !exported && hasText(transcript);
+  // An unrecorded transcript exists only in this tab, and a reload or a
+  // closed tab destroys it. Until it has been copied or downloaded, the
+  // browser's own leave prompt is the last chance to keep it (#187).
+  const unsaved = !recorded && !exported && hasText(transcript);
   useEffect(() => {
     if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -727,6 +730,8 @@ export default function Playground({
           const body = (await response.json().catch(() => null)) as {
             token?: unknown;
             expires_at?: unknown;
+            store_content?: unknown;
+            retention_seconds?: unknown;
             error?: { code?: unknown };
           } | null;
           return { response, body };
@@ -760,11 +765,17 @@ export default function Playground({
       )
         throw new Error("invalid token response");
       tokenRef.current = body.token;
+      const retentionSeconds =
+        body.store_content === true &&
+        typeof body.retention_seconds === "number"
+          ? body.retention_seconds
+          : undefined;
+      setRecorded(retentionSeconds !== undefined);
       sessionRef.current = new StreamSession(workerWsUrl!, tokenRef.current, {
         onTimeout: () => startupTimedOut(generation),
         onOpen: () => {
           if (generation !== generationRef.current) return;
-          sessionRef.current?.sendCreate();
+          sessionRef.current?.sendCreate(retentionSeconds);
         },
         onEvent: (event) => {
           if (generation !== generationRef.current) return;
@@ -885,6 +896,7 @@ export default function Playground({
     const generation = generationRef.current;
     setStream({ transcript: emptyTranscript() });
     setExported(false);
+    setRecorded(false);
     followRef.current = true;
     setFollowing(true);
     setSpeakers({});
@@ -1308,6 +1320,9 @@ export default function Playground({
           {unsaved ? (
             <p className={styles.transcriptNotice}>{TRANSCRIPT_NOT_SAVED}</p>
           ) : null}
+          {recorded && hasText(transcript) ? (
+            <p className={styles.transcriptNotice}>{TRANSCRIPT_KEPT}</p>
+          ) : null}
           <div className={styles.resultActions}>
             <button
               type="button"
@@ -1346,13 +1361,15 @@ export default function Playground({
             </div>
           ) : null}
           {/* The next step once the session is over: the transcript above is
-                the only copy, and the account lives in the dashboard (#189).
-                It promises nothing about session history while storage is off
-                (#107). */}
+                the only copy unless it was recorded, and the account lives in
+                the dashboard (#189). It mentions saved sessions only when this
+                one was recorded (#107). */}
           {!active && config.appOrigin ? (
             <p className={styles.transcriptNotice}>
               <a href={`${config.appOrigin}/dashboard`}>{OPEN_DASHBOARD}</a> for
-              your account and usage.
+              {recorded
+                ? " your account, usage and saved sessions."
+                : " your account and usage."}
             </p>
           ) : null}
         </section>

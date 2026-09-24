@@ -139,13 +139,18 @@ export class StreamSession {
     }
   }
 
-  sendCreate() {
+  // retentionSeconds is present only when the token grant says this account
+  // records sessions; the worker still refuses unless the key allows it.
+  sendCreate(retentionSeconds?: number) {
     if (this.disposed) return;
     this.sendJson({
       type: "session.create",
       protocol_version: "1.0",
       mode: "mt_asr",
       expected_num_speakers: PLAYGROUND_MAX_SPEAKERS,
+      ...(retentionSeconds
+        ? { store_content: true, retention_seconds: retentionSeconds }
+        : {}),
     });
   }
 

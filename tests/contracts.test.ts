@@ -26,11 +26,17 @@ function assertPlaygroundEntitlementPolicy(value: Record<string, unknown>) {
     allowed_modes: ["mt_asr"],
     audio_seconds_per_grant: 300,
     grants_per_day: 5,
-    issued_scopes: ["asr", "mode_mt", "speakers_2", "surface_playground"],
+    issued_scopes: [
+      "asr",
+      "mode_mt",
+      "speakers_2",
+      "store_content",
+      "surface_playground",
+    ],
     lifetime_audio_seconds: 3600,
     max_expected_speakers: 2,
     scope: "asr",
-    store_content: false,
+    store_content: true,
     token_ttl_seconds: 600,
     unlimited_account_quota: null,
   });
@@ -73,6 +79,7 @@ describe("pinned supplier contract", () => {
       policy.scope,
       "mode_mt",
       `speakers_${policy.max_expected_speakers}`,
+      "store_content",
       "surface_playground",
     ]);
     const differentSpeakerPolicy = {
@@ -83,6 +90,7 @@ describe("pinned supplier contract", () => {
       policy.scope,
       "mode_mt",
       `speakers_${differentSpeakerPolicy.max_expected_speakers}`,
+      "store_content",
       "surface_playground",
     ]).not.toEqual(policy.issued_scopes);
     const withoutIssuedScopes = structuredClone(policy);
