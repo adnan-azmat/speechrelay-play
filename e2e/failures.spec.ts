@@ -109,3 +109,27 @@ test("stops offering to try again after repeated at-capacity refusals", async ({
   expect(tokenRequests).toBe(3);
   assertNoUnexpectedApiRequests();
 });
+
+// #241: the worker's own refusal before acceptance. `forbidden` is not
+// retryable, so the panel says to reload instead of offering Try again.
+test("reports a refused start without a close code or Try again", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await page.getByRole("button", { name: "Start microphone" }).click();
+  await expect.poll(async () => (await appSockets(page)).length).toBe(1);
+  await page.evaluate(() =>
+    window.__driveSocketAt(0, {
+      type: "error",
+      code: "forbidden",
+      retryable: false,
+    }),
+  );
+  await expect(
+    page.getByRole("heading", { name: "The session could not start" }),
+  ).toBeFocused();
+  await expect(page.getByText(/nothing was recorded/)).toBeVisible();
+  await expect(page.getByText(/Code 0|final transcript/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  assertNoUnexpectedApiRequests();
+});

@@ -81,6 +81,7 @@ import {
   speakerName,
   terminalMessage,
   tokenFailure,
+  workerRefusal,
   type Failure,
   type TokenFailure,
 } from "@/lib/messages";
@@ -538,6 +539,21 @@ export default function Playground({
     if (event.type === "error") {
       refusedRef.current = true;
       clearFinishTimeout();
+      if (
+        typeof event.code === "string" &&
+        event.code !== "overload" &&
+        event.code !== "not_ready"
+      ) {
+        const refusal = workerRefusal(
+          event.code,
+          sessionRef.current?.wasAccepted === true,
+          event.retryable === true,
+        );
+        setPhase("error");
+        setFailure(refusal);
+        setMessage(refusal.detail);
+        return;
+      }
       const code =
         typeof event.code === "number" ||
         event.code === "overload" ||
@@ -1111,7 +1127,7 @@ export default function Playground({
               : tokenFailureState?.retryable &&
                   tokenAttemptCount < MAX_TOKEN_ATTEMPTS
                 ? retry
-                : tokenFailureState
+                : tokenFailureState || failure?.retryable === false
                   ? undefined
                   : () => reset()
           }

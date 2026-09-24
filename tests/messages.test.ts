@@ -10,6 +10,7 @@ import {
   quotaWarningMessage,
   terminalMessage,
   tokenFailure,
+  workerRefusal,
 } from "@/lib/messages";
 
 describe("terminalMessage", () => {
@@ -335,5 +336,36 @@ describe("microphoneFailure", () => {
     );
     for (const failure of [unknown, AUDIO_PROCESSING_FAILURE])
       expect(`${failure.title} ${failure.detail}`).not.toMatch(/permission/i);
+  });
+});
+
+// #241: a refusal that is not about capacity said "final transcript … (Code 0)"
+// and offered Try again even when the worker said retrying would not help.
+describe("workerRefusal", () => {
+  it("says a refused start recorded nothing and follows the frame's retryable", () => {
+    for (const code of ["forbidden", "validation"]) {
+      const refusal = workerRefusal(code, false, false);
+      expect(refusal.title).toBe("The session could not start");
+      expect(refusal.detail).toContain("nothing was recorded");
+      expect(refusal.detail).toContain("Reload the page");
+      expect(refusal.detail).not.toMatch(/Code|final transcript/);
+      expect(refusal.retryable).toBe(false);
+    }
+    expect(workerRefusal("validation", false, true)).toMatchObject({
+      retryable: true,
+      detail: expect.stringMatching(/Try again\.$/),
+    });
+  });
+
+  it("asks to retry later after an internal failure", () => {
+    expect(workerRefusal("internal", false, false).detail).toBe(
+      "The service had a problem, so the session did not start and nothing was recorded. Reload the page and try again in a few minutes.",
+    );
+  });
+
+  it("does not claim nothing was recorded once the session was accepted", () => {
+    const refusal = workerRefusal("forbidden", true, false);
+    expect(refusal.title).toBe("The session was stopped");
+    expect(refusal.detail).not.toContain("nothing was recorded");
   });
 });

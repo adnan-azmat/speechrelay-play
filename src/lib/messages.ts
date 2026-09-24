@@ -58,7 +58,43 @@ export const EXHAUSTED_DETAIL =
 export const LEVEL_SOUND = "Hearing sound";
 export const LEVEL_QUIET = "Quiet";
 
-export type Failure = { title: string; detail: string };
+// `retryable: false` withdraws "Try again"; left out, the panel offers it.
+export type Failure = { title: string; detail: string; retryable?: boolean };
+
+/**
+ * A worker `error` frame whose code is not about capacity: `forbidden`,
+ * `validation`, `internal` and any code added later (#241). Before
+ * `session.accepted` the worker had not created a session, so nothing was
+ * recorded. `retryable` is the frame's own: the worker marks a refusal that
+ * the same request would meet again as not retryable, and a new page load is
+ * then the way to a fresh token and request.
+ */
+export function workerRefusal(
+  code: string,
+  accepted: boolean,
+  retryable: boolean,
+): Failure {
+  const next = retryable
+    ? "Try again."
+    : code === "internal"
+      ? "Reload the page and try again in a few minutes."
+      : "Reload the page to start a new session.";
+  const cause =
+    code === "internal"
+      ? "The service had a problem"
+      : "The service did not accept a request from this page";
+  return accepted
+    ? {
+        title: "The session was stopped",
+        detail: `${cause}, so it stopped this session. ${next}`,
+        retryable,
+      }
+    : {
+        title: "The session could not start",
+        detail: `${cause}, so the session did not start and nothing was recorded. ${next}`,
+        retryable,
+      };
+}
 
 export const CONNECTION_FAILED: Failure = {
   title: "The connection could not be established.",
