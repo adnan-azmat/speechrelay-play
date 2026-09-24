@@ -4,8 +4,11 @@
 
 /* The sheet the session is written on. No shadow and no gradient: the
    identity carries structure with a rule and a surface, not with depth. */
+/* Centred at its measure: on a wide screen a left-aligned card left half the
+   page empty and read as unfinished (issue 231). */
 .card {
   width: min(760px, 100%);
+  margin-inline: auto;
   padding: clamp(var(--space-5), 5vw, var(--space-7));
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -398,6 +401,12 @@
   margin-top: var(--space-7);
   color: var(--color-muted);
   line-height: 1.6;
+}
+
+/* Muted is for supporting copy; a heading in it looked disabled (issue 231). */
+.howItWorks h2,
+.speakerLimit h2 {
+  color: var(--color-text);
 }
 
 .account {
