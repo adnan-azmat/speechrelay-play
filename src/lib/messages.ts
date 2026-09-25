@@ -8,7 +8,7 @@ export const FLEET_DOWN_TITLE =
 export const FLEET_DOWN_DETAIL =
   "We could not reach the service. You can try again later.";
 export const FLEET_DOWN_COUNTED =
-  "Your visit has been counted. That is how we decide when to keep the fleet running.";
+  "Your visit has been counted. That is how we decide when to keep the service running.";
 export const REFUSED_RETRY_STOPPED =
   "Trying again has stopped after several refused attempts. Reload the page when you want to try again.";
 // A failed or refused session can leave text on screen; the action that throws
@@ -49,7 +49,17 @@ export const PHASE_STATUS = {
   silent:
     "Listening, but no sound is reaching SpeechRelay from your microphone. Check that it is not muted and that the right microphone is selected in your browser or system settings.",
   finishing: "Finishing the session and waiting for the final transcript.",
+  // `drain.notice` carries no deadline, so the copy gives none (#247).
+  draining:
+    "The service is restarting, so this session will end shortly. Press Finish session to end it now and keep what has been transcribed so far.",
 };
+// A completion the visitor did not ask for: the worker drained, hit the
+// allowance or timed out. Its transcript can stop mid-sentence (#247).
+export const ENDED_EARLY_TITLE = "Session ended early";
+export const ENDED_EARLY_DETAIL =
+  "The service ended this session before you finished it, so the transcript may stop mid-sentence.";
+export const DRAINED_NEXT_STEP =
+  "You can start a new session; it may be refused until the service is back.";
 // Shared by the token route's refusal and the account line shown before Start
 // (#226), so a spent allowance reads the same wherever it is found.
 export const EXHAUSTED_TITLE = "You have used all of your free playground time";
@@ -230,13 +240,13 @@ export function terminalMessage(
   draining: boolean,
 ): string {
   if (draining && code === 1001)
-    return "The fleet is rolling. Start another session when capacity returns.";
+    return `The service is restarting and ended this session. ${DRAINED_NEXT_STEP}`;
   if (code === 1006)
     return "Connection lost. Your session cannot be resumed; please start another.";
   if (code === 402) return "This account is out of credit.";
   if (code === 401 || code === 403) return "Sign in to try the playground.";
   if (code === "not_ready")
-    return "The fleet is starting up. Please try again in a moment.";
+    return "The service is starting up. Please try again in a moment.";
   if (code === "overload") return terminalMessage(503, draining);
   if (code === 503 || code === 1013) return AT_CAPACITY_DETAIL;
   // Plain-language recovery first; the close code, when it is kept at all, is

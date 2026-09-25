@@ -72,6 +72,9 @@ import {
   TRANSCRIPT_NOT_SAVED,
   TRANSCRIPT_TRIMMED,
   TRANSCRIPT_UNCONFIRMED,
+  DRAINED_NEXT_STEP,
+  ENDED_EARLY_DETAIL,
+  ENDED_EARLY_TITLE,
   closeOutcome,
   formatDuration,
   neverReached,
@@ -261,6 +264,10 @@ export default function Playground({
   const startingRef = useRef(false);
   const restoreFocusRef = useRef(false);
   const probeControllerRef = useRef<AbortController | undefined>(undefined);
+  // The drain warning is visible state, and a completion the visitor did not
+  // ask for is titled as ended early rather than complete (#247).
+  const [draining, setDraining] = useState(false);
+  const [endedEarly, setEndedEarly] = useState(false);
 
   const clearStartupTimer = () => {
     clearTimeout(startupTimerRef.current);
@@ -500,7 +507,10 @@ export default function Playground({
         if (hasText(transcript)) receivedWordsRef.current = true;
         return { ...current, transcript };
       });
-    if (event.type === "drain.notice") drainingRef.current = true;
+    if (event.type === "drain.notice") {
+      drainingRef.current = true;
+      setDraining(true);
+    }
     if (
       event.type === "quota.warning" &&
       typeof event.grace_audio_seconds === "number" &&
@@ -525,6 +535,22 @@ export default function Playground({
               dropped / 16000
             ).toFixed(1)} s).`
           : "";
+      // Only `end_of_stream` answers the visitor's Finish; every other reason
+      // means the service cut the session short. An older worker may send no
+      // reason, and that is read as a normal completion.
+      if (
+        typeof event.reason === "string" &&
+        event.reason !== "end_of_stream"
+      ) {
+        setEndedEarly(true);
+        setNoSpeech(false);
+        setMessage(
+          `${ENDED_EARLY_DETAIL}${
+            drainingRef.current ? ` ${DRAINED_NEXT_STEP}` : ""
+          }${droppedNote}`,
+        );
+        return;
+      }
       // A session that transcribed nothing is not a failure, and it still has
       // to report dropped audio, which may be why nothing was transcribed
       // (#176).
@@ -924,6 +950,8 @@ export default function Playground({
     sentSecondsRef.current = 0;
     lagsRef.current = [];
     drainingRef.current = false;
+    setDraining(false);
+    setEndedEarly(false);
     terminalRef.current = false;
     setCompleted(false);
     receivedWordsRef.current = false;
@@ -1142,7 +1170,13 @@ export default function Playground({
       {phase === "done" ? (
         <State
           headingRef={stateHeadingRef}
-          title={noSpeech ? NO_SPEECH_TITLE : "Session complete"}
+          title={
+            endedEarly
+              ? ENDED_EARLY_TITLE
+              : noSpeech
+                ? NO_SPEECH_TITLE
+                : "Session complete"
+          }
           detail={message}
           followup={durationLabel}
           action={hasResults ? undefined : () => reset()}
@@ -1235,7 +1269,7 @@ export default function Playground({
         id="playground-status"
         role="status"
         className={`${styles.status} ${
-          (phase === "streaming" && !silent) ||
+          (phase === "streaming" && !silent && !draining) ||
           (phase === "idle" &&
             (account.status === "signed out" || allowanceSpent(account)))
             ? styles.srOnly
@@ -1248,9 +1282,11 @@ export default function Playground({
             ? PHASE_STATUS.signedOut
             : phase === "idle" && allowanceSpent(account)
               ? EXHAUSTED_DETAIL
-              : phase === "streaming" && silent
-                ? PHASE_STATUS.silent
-                : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
+              : phase === "streaming" && draining
+                ? PHASE_STATUS.draining
+                : phase === "streaming" && silent
+                  ? PHASE_STATUS.silent
+                  : PHASE_STATUS[phase as keyof typeof PHASE_STATUS]}
       </p>
       {active && phase !== "idle" ? (
         <>

@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_PROCESSING_FAILURE,
   CONNECTION_FAILED,
+  DRAINED_NEXT_STEP,
+  ENDED_EARLY_DETAIL,
+  ENDED_EARLY_TITLE,
   FLEET_DOWN_TITLE,
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_COUNTED,
@@ -443,6 +446,67 @@ describe("playground recovery", () => {
 
     expect(screen).toContain("Final transcript received.");
     expect(screen).not.toContain(NO_SPEECH_TITLE);
+  });
+
+  // #247: frames in the order the worker sends them. Only the drain may be
+  // titled as ended early; the visitor's own endings keep their wording.
+  describe("how a session ends", () => {
+    async function streamWords() {
+      const handlers = await startSession();
+      handlers?.onEvent({ type: "session.accepted" });
+      handlers?.onEvent({
+        type: "transcript.final",
+        speaker: "speaker_0",
+        text: "earned words",
+      });
+      return handlers;
+    }
+
+    it("completes normally when the visitor finishes", async () => {
+      const handlers = await streamWords();
+      await button("Finish session")?.props?.onClick?.();
+      handlers?.onEvent({
+        type: "session.completed",
+        reason: "end_of_stream",
+      });
+      const screen = text(render());
+
+      expect(screen).toContain("Session complete");
+      expect(screen).toContain("Final transcript received.");
+      expect(screen).not.toContain(ENDED_EARLY_TITLE);
+    });
+
+    it("keeps the stopped wording when the visitor stops", async () => {
+      await streamWords();
+      await button("Stop without final transcript")?.props?.onClick?.();
+      const screen = text(render());
+
+      expect(screen).toContain("Session stopped.");
+      expect(screen).not.toContain(ENDED_EARLY_TITLE);
+    });
+
+    it("warns at the drain notice and says a drained session ended early", async () => {
+      const handlers = await streamWords();
+      handlers?.onEvent({ type: "drain.notice" });
+      const warned = render();
+      const status = find(
+        warned,
+        (element) => element.props?.id === "playground-status",
+      );
+      expect(text(status)).toBe(PHASE_STATUS.draining);
+      expect(String(status?.props?.className)).not.toContain("srOnly");
+
+      handlers?.onEvent({ type: "session.completed", reason: "cancelled" });
+      handlers?.onClose({ code: 1001 });
+      const screen = text(render());
+
+      expect(screen).toContain(ENDED_EARLY_TITLE);
+      expect(screen).toContain(ENDED_EARLY_DETAIL);
+      expect(screen).toContain(DRAINED_NEXT_STEP);
+      expect(screen).not.toContain("Session complete");
+      expect(screen).not.toContain("Final transcript received.");
+      expect(screen).toContain("earned words");
+    });
   });
 
   // #188: while a session runs, the page shows what state it is in and for

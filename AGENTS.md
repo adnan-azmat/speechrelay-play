@@ -177,8 +177,11 @@ depends on:
   never dropped. Do not try to reconstruct it yourself.
 - Final text never revises. There is exactly one terminal event.
 - A `401` on the upgrade is an auth failure. So is a `403` from an older build.
-- `drain.notice` then close code **1001 `server draining`** means the fleet is
-  rolling — say so, distinctly from a network drop (1006).
+- `drain.notice` means the worker is draining: the page warns at once. The
+  worker then sends `session.completed` with `reason: "cancelled"` and closes
+  **1001 `server draining`** (#247). Any `reason` other than `end_of_stream` is
+  an early end, never "Session complete". Say so distinctly from a network drop
+  (1006), and keep "fleet" out of visitor copy.
 
 Sortformer has exactly **4 speaker slots**. Never render, imply or offer a
 fifth. The playground itself sends at most two speakers.

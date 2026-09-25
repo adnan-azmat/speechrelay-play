@@ -16,7 +16,7 @@ import {
 describe("terminalMessage", () => {
   it("preserves the draining message", () => {
     expect(terminalMessage(1001, true)).toBe(
-      "The fleet is rolling. Start another session when capacity returns.",
+      "The service is restarting and ended this session. You can start a new session; it may be refused until the service is back.",
     );
   });
 
@@ -37,7 +37,7 @@ describe("terminalMessage", () => {
 
   it("maps a not-ready handshake", () => {
     expect(terminalMessage("not_ready", false)).toBe(
-      "The fleet is starting up. Please try again in a moment.",
+      "The service is starting up. Please try again in a moment.",
     );
   });
 
@@ -147,7 +147,7 @@ describe("closeOutcome", () => {
     expect(closeOutcome(1001, true, open)).toEqual({
       phase: "error",
       message:
-        "The fleet is rolling. Start another session when capacity returns.",
+        "The service is restarting and ended this session. You can start a new session; it may be refused until the service is back.",
     });
   });
 });

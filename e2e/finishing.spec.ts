@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { openPlayground, seedTranscript, trackLeaveGuard } from "./fixtures";
 import {
   DELAY_LABEL,
+  ENDED_EARLY_TITLE,
+  PHASE_STATUS,
   FINISH_TIMEOUT_TITLE,
   SESSION_DETAILS_LABEL,
   SESSION_LENGTH_LABEL,
@@ -57,6 +59,37 @@ test("keeps its ordinary ending when the final transcript arrives", async ({
     page.getByRole("heading", { name: "Session complete" }),
   ).toBeVisible();
   await expect(page.getByText(TRANSCRIPT_UNCONFIRMED)).toHaveCount(0);
+  assertNoUnexpectedApiRequests();
+});
+
+// #247: a scale-in drains the worker. The page warns at the notice and calls
+// the cancelled completion that follows an early end, not a complete one.
+test("warns before a drain and says the drained session ended early", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await seedTranscript(page);
+
+  await page.evaluate(() => window.__driveSocket({ type: "drain.notice" }));
+  await expect(page.locator("#playground-status")).toBeVisible();
+  await expect(page.locator("#playground-status")).toHaveText(
+    PHASE_STATUS.draining,
+  );
+  await expect(
+    page.getByRole("button", { name: "Finish session" }),
+  ).toBeEnabled();
+
+  await page.evaluate(() => {
+    window.__driveSocket({ type: "session.completed", reason: "cancelled" });
+    window.__closeSocketAt(0, 1001);
+  });
+  await expect(
+    page.getByRole("heading", { name: ENDED_EARLY_TITLE }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Session complete" }),
+  ).toHaveCount(0);
+  await expect(page.getByText("alpha transcript words")).toBeVisible();
   assertNoUnexpectedApiRequests();
 });
 
