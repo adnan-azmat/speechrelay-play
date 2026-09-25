@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-// next.config.ts reads the public origins when the module loads, so set them
+// csp-policy.mjs reads the public origins when the module loads, so set them
 // before the dynamic import that evaluates it.
 process.env.NEXT_PUBLIC_APP_ORIGIN = "https://app.example.test";
 process.env.NEXT_PUBLIC_WORKER_WS_URL = "wss://worker.example.test/v1/stream";
 const nextConfig = (await import("../next.config")).default;
+const { STRICT_CSP } = await import("../csp-policy.mjs");
 
 async function headerRules() {
   return (await nextConfig.headers?.()) ?? [];
@@ -61,12 +62,14 @@ describe("security response headers (#125)", () => {
     expect(csp).not.toContain("unsafe-eval");
   });
 
-  it("reports a strict script policy that still allows the capture worklet", async () => {
-    const csp = valueOf(
-      await headerRules(),
-      "Content-Security-Policy-Report-Only",
-    );
-    const script = directive(csp, "script-src");
+  it("sends no report-only policy, since the strict one is enforced (#228)", async () => {
+    expect(
+      valueOf(await headerRules(), "Content-Security-Policy-Report-Only"),
+    ).toBeUndefined();
+  });
+
+  it("enforces a strict script policy that still allows the capture worklet", () => {
+    const script = directive(STRICT_CSP.join("; "), "script-src");
     expect(script).toContain("'self'");
     // The AudioWorklet module is a Blob URL, so blob: has to stay.
     expect(script).toContain("blob:");
@@ -74,12 +77,8 @@ describe("security response headers (#125)", () => {
     expect(script).not.toContain("unsafe-eval");
   });
 
-  it("allows the app and worker origins in connect-src", async () => {
-    const csp = valueOf(
-      await headerRules(),
-      "Content-Security-Policy-Report-Only",
-    );
-    const connect = directive(csp, "connect-src");
+  it("allows the app and worker origins in connect-src", () => {
+    const connect = directive(STRICT_CSP.join("; "), "connect-src");
     expect(connect).toContain("'self'");
     expect(connect).toContain("https://app.example.test");
     expect(connect).toContain("wss://worker.example.test");
