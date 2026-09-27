@@ -1,8 +1,8 @@
 export type SessionEvent = Record<string, unknown> & { type: string };
 
-// The playground caps sessions at two speakers; the API supports up to four,
-// and "auto" was equivalent to four.
-export const PLAYGROUND_MAX_SPEAKERS = 2;
+import { PLAYGROUND_MAX_SPEAKERS } from "@/lib/speakers";
+
+export { PLAYGROUND_MAX_SPEAKERS };
 
 const AUDIO_SAMPLE_RATE = 16_000;
 const AUDIO_FRAME_DURATION_MS = 320;

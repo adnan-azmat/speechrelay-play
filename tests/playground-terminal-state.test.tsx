@@ -95,7 +95,8 @@ vi.mock("@/lib/session", () => ({
   },
 }));
 
-import Playground from "@/app/playground";
+import Playground, { serializeTranscript } from "@/app/playground";
+import { applyFinal, emptyTranscript } from "@/lib/transcript";
 
 type Element = {
   props?: { children?: unknown; onClick?: () => Promise<void> };
@@ -262,3 +263,34 @@ describe("playground terminal session state", () => {
     });
   });
 });
+
+it.each([4, 7])(
+  "renders slot %i in the legend and export text",
+  async (slot) => {
+    const handlers = await startSession();
+    const final = { speaker: `speaker_${slot}`, text: "retained words" };
+    handlers.onEvent({ type: "transcript.final", ...final });
+    hooks.cursor = 0;
+    const page = Playground();
+    const legends: unknown[] = [];
+    function visit(node: unknown): void {
+      if (!node || typeof node !== "object") return;
+      const element = node as {
+        type?: unknown;
+        props?: { children?: unknown; "data-speaker"?: number };
+      };
+      if (element.type === "li" && element.props?.["data-speaker"] === slot)
+        legends.push(node);
+      const children = element.props?.children;
+      for (const child of Array.isArray(children) ? children : [children]) {
+        if (Array.isArray(child)) child.forEach(visit);
+        else visit(child);
+      }
+    }
+    visit(page);
+    expect(legends).toHaveLength(1);
+    expect(serializeTranscript(applyFinal(emptyTranscript(), final), "")).toBe(
+      `Speaker ${slot + 1}\nretained words`,
+    );
+  },
+);

@@ -1,3 +1,4 @@
+import { PLAYGROUND_OTHERS } from "@/lib/speakers";
 export const START_TIMEOUT =
   "We could not finish starting the session. Check your connection and try again.";
 export const ACCOUNT_CHECK_FAILED =
@@ -26,7 +27,7 @@ export const SIGN_IN_ACTION = "Sign in with Google or GitHub";
 export const HOW_IT_WORKS_STEPS = [
   "Sign in with Google or GitHub. The playground is free, and each account has a limited amount of free use.",
   "Press Start microphone and allow your browser to use your microphone.",
-  "Talk, alone or with one other person. The transcript appears as you speak, separated by speaker.",
+  `Talk, alone or with ${PLAYGROUND_OTHERS}. The transcript appears as you speak, separated by speaker.`,
   "Press Finish session for the final transcript, then copy or download it.",
 ];
 // Keep in step with the privacy policy and the docs' retention page (#107).

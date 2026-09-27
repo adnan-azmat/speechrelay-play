@@ -79,12 +79,12 @@ describe("transcript reconciliation", () => {
       applyPartial(state, partial({ revision: 1, appended: ["wrong"] })),
     ).toBe(state);
   });
-  it("supports four slots and ignores a fifth", () => {
+  it("supports eight slots and ignores a ninth", () => {
     let state = emptyTranscript();
-    for (let index = 0; index < 4; index += 1)
+    for (let index = 0; index < 8; index += 1)
       state = applyPartial(state, partial({ speaker: `speaker_${index}` }));
-    expect(Object.keys(state.speakers)).toHaveLength(4);
-    expect(applyPartial(state, partial({ speaker: "speaker_4" }))).toBe(state);
+    expect(Object.keys(state.speakers)).toHaveLength(8);
+    expect(applyPartial(state, partial({ speaker: "speaker_8" }))).toBe(state);
   });
 });
 
@@ -292,4 +292,20 @@ describe("conversation order", () => {
       },
     ]);
   });
+});
+
+it("keeps words when N3 replaces an early slot with slot 5", () => {
+  let state = applyFinal(emptyTranscript(), {
+    speaker: "speaker_0",
+    text: "early words",
+  });
+  state = applyPartial(
+    state,
+    partial({ speaker: "speaker_5", appended: ["late"], open_word: "" }),
+  );
+  state = applyFinal(state, { speaker: "speaker_5", text: "late words" });
+  expect(said(state)).toEqual([
+    ["speaker_0", "early words"],
+    ["speaker_5", "late words"],
+  ]);
 });

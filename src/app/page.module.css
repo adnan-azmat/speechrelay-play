@@ -222,8 +222,7 @@
 
 /* One colour per speaker slot, from the shared speaker set. The name beside the
    rule carries the same identity for anyone who cannot tell colours apart.
-   Sortformer has exactly four slots, so this stops at four even though the
-   token set runs to eight. */
+   N3 slot identities are independent of the session admission limit. */
 .results [data-speaker="0"] {
   --speaker: var(--color-speaker-1);
 }
@@ -235,6 +234,18 @@
 }
 .results [data-speaker="3"] {
   --speaker: var(--color-speaker-4);
+}
+.results [data-speaker="4"] {
+  --speaker: var(--color-speaker-5);
+}
+.results [data-speaker="5"] {
+  --speaker: var(--color-speaker-6);
+}
+.results [data-speaker="6"] {
+  --speaker: var(--color-speaker-7);
+}
+.results [data-speaker="7"] {
+  --speaker: var(--color-speaker-8);
 }
 
 .mark {

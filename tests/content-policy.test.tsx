@@ -70,7 +70,7 @@ describe("before any button press", () => {
     expect(text.indexOf("Sign in with Google or GitHub")).toBeLessThan(
       startIndex,
     );
-    expect(text.indexOf("two speakers per session")).toBeLessThan(startIndex);
+    expect(text.indexOf("speakers per session")).toBeLessThan(startIndex);
     expect(text.indexOf(HOW_IT_WORKS_AUDIO)).toBeLessThan(startIndex);
   });
 
@@ -102,17 +102,16 @@ describe("fleet state copy", () => {
 });
 
 describe("playground speaker limit", () => {
-  it("states the two-speaker limit and how extra voices are handled", () => {
-    expect(speakerLimitHtml).toContain("up to 2 speakers per session");
-    expect(speakerLimitHtml).toContain(
-      "extra voices are not given their own track",
-    );
+  it("states the eight-speaker limit, four at once, and how extra voices are handled", () => {
+    const text = textOf(speakerLimitHtml).replace(/\s+/g, " ");
+    expect(text).toContain("Eight-speaker playground");
+    expect(text).toContain("up to 8 speakers per session");
+    expect(text).toContain("When more than 4 people talk at the same moment");
+    expect(text).toContain("extra voices are not given their own track");
   });
 
-  it("marks four-speaker sessions as a forthcoming paid upgrade without a purchase control", () => {
-    expect(speakerLimitHtml).toContain(
-      "Four-speaker sessions are coming as a paid upgrade.",
-    );
+  it("promises no paid upgrade and offers no purchase control", () => {
+    expect(speakerLimitHtml).not.toContain("paid upgrade");
     expect(speakerLimitHtml).not.toMatch(/\$\s*\d|€\s*\d|£\s*\d|price/i);
     expect(speakerLimitHtml).not.toMatch(/<(button|form)\b|checkout|purchase/i);
   });

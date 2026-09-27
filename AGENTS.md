@@ -183,8 +183,9 @@ depends on:
   an early end, never "Session complete". Say so distinctly from a network drop
   (1006), and keep "fleet" out of visitor copy.
 
-Sortformer has exactly **4 speaker slots**. Never render, imply or offer a
-fifth. The playground itself sends at most two speakers.
+N3 can emit **eight speaker slot labels**, including in a two-speaker session.
+Keep all eight in rendering and exports. The playground requests two speakers
+by default; its configured limit does not change public capacity claims.
 
 `contracts/v1/` is a pinned copy of the core repository's contract fixture,
 checked by `tests/contracts.test.ts` with no sibling checkout. Update it only by

@@ -990,7 +990,7 @@ export default function Playground({
     void beginCapture();
   };
   const visibleSpeakers = Object.keys({ ...transcript.speakers, ...speakers })
-    .filter((speaker) => /^speaker_[0-3]$/.test(speaker))
+    .filter((speaker) => /^speaker_[0-7]$/.test(speaker))
     .sort();
   const hasResults = Object.values(transcript.speakers).some(
     (speaker) =>
@@ -1584,7 +1584,7 @@ function State({
     </div>
   );
 }
-const SPEAKER_MARKS = ["●", "■", "▲", "◆"];
+const SPEAKER_MARKS = ["●", "■", "▲", "◆", "○", "□", "△", "◇"];
 
 function speakerIndex(speaker: string): number {
   return Number(speaker.slice("speaker_".length));

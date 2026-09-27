@@ -1,4 +1,4 @@
-export const MAX_SPEAKERS = 4;
+export const MAX_SPEAKERS = 8;
 
 type WordChunk = {
   readonly words: string[];
@@ -150,7 +150,7 @@ const emptySpeaker = (): SpeakerTranscript =>
   new SpeakerTranscript(WordBuffer.empty(), "", 0, false, false);
 
 function validSpeaker(speaker: string): boolean {
-  return /^speaker_[0-3]$/.test(speaker);
+  return /^speaker_[0-7]$/.test(speaker);
 }
 
 // Words that continue the latest turn extend it; anything else starts a new

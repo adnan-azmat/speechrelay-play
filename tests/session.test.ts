@@ -104,8 +104,8 @@ describe("PendingAudio", () => {
 });
 
 describe("StreamSession", () => {
-  it("sets the playground speaker cap to two", () => {
-    expect(PLAYGROUND_MAX_SPEAKERS).toBe(2);
+  it("sets the playground speaker cap to eight", () => {
+    expect(PLAYGROUND_MAX_SPEAKERS).toBe(8);
   });
 
   it("sends the capped session.create message", () => {
@@ -118,7 +118,7 @@ describe("StreamSession", () => {
       type: "session.create",
       protocol_version: "1.0",
       mode: "mt_asr",
-      expected_num_speakers: 2,
+      expected_num_speakers: 8,
     });
   });
 
@@ -350,3 +350,35 @@ describe("startup watchdog", () => {
     },
   );
 });
+
+it.each(["1", "8", "0", "9", "2.5", "8x", ""])(
+  "sends the bounded build-time speaker count (%s)",
+  async (value) => {
+    vi.stubEnv("NEXT_PUBLIC_PLAYGROUND_MAX_SPEAKERS", value);
+    vi.resetModules();
+    try {
+      const { StreamSession: ConfiguredSession } = await import(
+        "@/lib/session"
+      );
+      globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+      const session = new ConfiguredSession(
+        "wss://example.test/session",
+        "fixture",
+        {
+          onEvent: () => undefined,
+          onClose: () => undefined,
+          onError: () => undefined,
+        },
+      );
+      session.sendCreate();
+      const socket = FakeWebSocket.instances[0]!;
+      expect(JSON.parse(socket.sent[0] as string).expected_num_speakers).toBe(
+        /^[1-8]$/.test(value) ? Number(value) : 8,
+      );
+      session.dispose();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  },
+);

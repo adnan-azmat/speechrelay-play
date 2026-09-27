@@ -29,12 +29,12 @@ function assertPlaygroundEntitlementPolicy(value: Record<string, unknown>) {
     issued_scopes: [
       "asr",
       "mode_mt",
-      "speakers_2",
+      "speakers_8",
       "store_content",
       "surface_playground",
     ],
     lifetime_audio_seconds: 3600,
-    max_expected_speakers: 2,
+    max_expected_speakers: 8,
     scope: "asr",
     store_content: true,
     token_ttl_seconds: 600,
@@ -65,7 +65,7 @@ describe("pinned supplier contract", () => {
   it("covers the events, worker error enums, and quota behavior this client handles", () => {
     const events = fixture.examples.session_events;
     assertHandledEvents(events);
-    expect(PLAYGROUND_MAX_SPEAKERS).toBe(2);
+    expect(PLAYGROUND_MAX_SPEAKERS).toBe(8);
     expect(fixture.examples.public_error_codes).toEqual(
       expect.arrayContaining(["overload", "not_ready", "conflict"]),
     );
