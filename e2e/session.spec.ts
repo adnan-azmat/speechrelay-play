@@ -32,7 +32,7 @@ test("keeps the final transcript visible after session completion", async ({
   expect(JSON.parse(create ?? "{} ")).toMatchObject({
     type: "session.create",
     mode: "mt_asr",
-    expected_num_speakers: 2,
+    expected_num_speakers: 8,
   });
 
   await acceptSession(page);
