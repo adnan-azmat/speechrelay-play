@@ -86,6 +86,21 @@ describe("transcript reconciliation", () => {
     expect(Object.keys(state.speakers)).toHaveLength(8);
     expect(applyPartial(state, partial({ speaker: "speaker_8" }))).toBe(state);
   });
+  // HEAT4 publishes words it cannot attribute under `unknown`; they are real
+  // transcript and must not be dropped (REVIEW-2, #251).
+  it("keeps unattributed words as their own speaker", () => {
+    let state = applyPartial(
+      emptyTranscript(),
+      partial({ speaker: "unknown", open_word: "" }),
+    );
+    state = applyFinal(state, { speaker: "speaker_0", text: "hi" });
+    state = applyFinal(state, { speaker: "unknown", text: "hello there" });
+    expect(said(state)).toEqual([
+      ["unknown", "hello"],
+      ["speaker_0", "hi"],
+      ["unknown", "there"],
+    ]);
+  });
 });
 
 // #142: only a bounded tail of the conversation is rendered, so a long session

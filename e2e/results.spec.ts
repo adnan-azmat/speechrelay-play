@@ -179,3 +179,30 @@ test("announces that copy is unavailable", async ({ page }) => {
   ).toHaveText("Copy is not available in this browser.");
   assertNoUnexpectedApiRequests();
 });
+
+// #251: HEAT4 sends words it cannot attribute under `unknown`. They are shown
+// as their own turn, not as a numbered speaker, and the download keeps them.
+test("shows unattributed words and downloads them", async ({ page }) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await seedTranscript(page);
+  await page.evaluate(() =>
+    window.__driveSocket({
+      type: "transcript.final",
+      speaker: "unknown",
+      text: "overlapping words",
+    }),
+  );
+  const turn = page.locator('[data-speaker="unknown"]');
+  await expect(turn.getByRole("heading")).toHaveText(/Unknown speaker/);
+  await expect(turn).toContainText("overlapping words");
+  await expect(
+    page.getByRole("list", { name: "Speakers" }).getByText("Unknown speaker"),
+  ).toHaveCount(0);
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download transcript" }).click();
+  const stream = await (await downloadPromise).createReadStream();
+  let text = "";
+  for await (const chunk of stream!) text += chunk.toString();
+  expect(text).toContain("Unknown speaker\noverlapping words");
+  assertNoUnexpectedApiRequests();
+});

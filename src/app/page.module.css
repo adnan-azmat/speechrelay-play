@@ -247,6 +247,9 @@
 .results [data-speaker="7"] {
   --speaker: var(--color-speaker-8);
 }
+.results [data-speaker="unknown"] {
+  --speaker: var(--color-muted);
+}
 
 .mark {
   color: var(--speaker);

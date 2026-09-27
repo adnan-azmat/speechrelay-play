@@ -1,6 +1,7 @@
 import Playground from "./playground";
 import { HowItWorks, SpeakerLimitNotice } from "./static-sections";
 import { HOW_IT_WORKS_AUDIO } from "@/lib/messages";
+import { PLAYGROUND_CAPACITY_SENTENCE } from "@/lib/speakers";
 import { RecordedTranscriptReplay } from "@/design/transcript-replay";
 import styles from "./page.module.css";
 
@@ -17,8 +18,8 @@ export default function Page() {
           behind the speaker while the session separates voices.
         </p>
         <p className={styles.preflight}>
-          Sign in with Google or GitHub to start. This playground handles two
-          speakers per session. {HOW_IT_WORKS_AUDIO}
+          Sign in with Google or GitHub to start. {PLAYGROUND_CAPACITY_SENTENCE}{" "}
+          {HOW_IT_WORKS_AUDIO}
         </p>
         <Playground
           staticSections={

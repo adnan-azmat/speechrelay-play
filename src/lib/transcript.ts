@@ -149,8 +149,11 @@ export const emptyTranscript = (): TranscriptState => ({
 const emptySpeaker = (): SpeakerTranscript =>
   new SpeakerTranscript(WordBuffer.empty(), "", 0, false, false);
 
+/** Words the worker could not attribute to one speaker (HEAT4, #251). */
+export const UNKNOWN_SPEAKER = "unknown";
+
 function validSpeaker(speaker: string): boolean {
-  return /^speaker_[0-7]$/.test(speaker);
+  return speaker === UNKNOWN_SPEAKER || /^speaker_[0-7]$/.test(speaker);
 }
 
 // Words that continue the latest turn extend it; anything else starts a new

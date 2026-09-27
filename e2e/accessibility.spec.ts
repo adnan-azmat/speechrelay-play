@@ -14,7 +14,9 @@ test("has the baseline accessible document structure", async ({ page }) => {
   // The notice is a <section aria-labelledby=...>, whose region role is
   // IMPLICIT: there is no literal role attribute for an xpath to match.
   const region = page.getByRole("region", { name: "Eight-speaker playground" });
-  await expect(region).toContainText("up to 8 speakers per session");
+  await expect(region).toContainText(
+    "up to eight speakers per session, four at a time",
+  );
   await expect(region).toHaveAttribute("aria-labelledby", /.+/);
   const labelId = await region.getAttribute("aria-labelledby");
   await expect(page.locator(`#${labelId}`)).toHaveCount(1);

@@ -10,18 +10,41 @@ export const PLAYGROUND_SIMULTANEOUS_SPEAKERS = Math.min(
   4,
 );
 const NUMBER_WORDS = [
-  "",
-  "One",
-  "Two",
-  "Three",
-  "Four",
-  "Five",
-  "Six",
-  "Seven",
-  "Eight",
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
 ];
-export const PLAYGROUND_LIMIT_TITLE = `${NUMBER_WORDS[PLAYGROUND_MAX_SPEAKERS]}-speaker playground`;
-export const PLAYGROUND_OTHERS =
-  PLAYGROUND_MAX_SPEAKERS === 2
+const max = PLAYGROUND_MAX_SPEAKERS;
+const simultaneous = PLAYGROUND_SIMULTANEOUS_SPEAKERS;
+const title = NUMBER_WORDS[max]!;
+export const PLAYGROUND_LIMIT_TITLE = `${title[0]!.toUpperCase()}${title.slice(1)}-speaker playground`;
+// At eight this is the owner-approved consent wording (DECISIONS 2026-09-27):
+// "This playground handles up to eight speakers per session, four at a time."
+export const PLAYGROUND_CAPACITY_SENTENCE = `This playground handles ${
+  max === 1
+    ? "one speaker per session"
+    : max > simultaneous
+      ? `up to ${NUMBER_WORDS[max]} speakers per session, ${NUMBER_WORDS[simultaneous]} at a time`
+      : `up to ${NUMBER_WORDS[max]} speakers per session`
+}.`;
+// What a visitor does with the others in the room; one speaker talks alone.
+const others =
+  max === 2
     ? "one other person"
-    : `up to ${PLAYGROUND_MAX_SPEAKERS - 1} other people`;
+    : `up to ${NUMBER_WORDS[max - 1]} other people`;
+export const PLAYGROUND_TALK_WITH = max === 1 ? "talk" : `talk with ${others}`;
+export const PLAYGROUND_TALK_STEP =
+  max === 1
+    ? "Talk. The transcript appears as you speak."
+    : `Talk, alone or with ${others}. The transcript appears as you speak, separated by speaker.`;
+// One speaker has no overlap to describe.
+export const PLAYGROUND_OVERLAP_SENTENCE =
+  max > 1
+    ? `When more than ${NUMBER_WORDS[simultaneous]} people talk at the same moment, SpeechRelay separates ${NUMBER_WORDS[simultaneous]} voices; extra voices are not given their own track.`
+    : "";

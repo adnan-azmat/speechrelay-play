@@ -13,7 +13,7 @@ test("keeps the final transcript visible after session completion", async ({
 }) => {
   const assertNoUnexpectedApiRequests = await openPlayground(page);
   const preflight = page.getByText(
-    /This playground handles two speakers per session/,
+    /to start\. This playground handles up to eight speakers per session, four at a time\./,
   );
   await expect(preflight).toBeVisible();
   await startSession(page);

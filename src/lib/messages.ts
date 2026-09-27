@@ -1,4 +1,5 @@
-import { PLAYGROUND_OTHERS } from "@/lib/speakers";
+import { PLAYGROUND_TALK_STEP } from "@/lib/speakers";
+import { UNKNOWN_SPEAKER } from "@/lib/transcript";
 export const START_TIMEOUT =
   "We could not finish starting the session. Check your connection and try again.";
 export const ACCOUNT_CHECK_FAILED =
@@ -27,7 +28,7 @@ export const SIGN_IN_ACTION = "Sign in with Google or GitHub";
 export const HOW_IT_WORKS_STEPS = [
   "Sign in with Google or GitHub. The playground is free, and each account has a limited amount of free use.",
   "Press Start microphone and allow your browser to use your microphone.",
-  `Talk, alone or with ${PLAYGROUND_OTHERS}. The transcript appears as you speak, separated by speaker.`,
+  PLAYGROUND_TALK_STEP,
   "Press Finish session for the final transcript, then copy or download it.",
 ];
 // Keep in step with the privacy policy and the docs' retention page (#107).
@@ -229,6 +230,7 @@ export const NO_SPEECH_DETAIL =
 
 /** "speaker_0" is the protocol's slot name; visitors count from one. */
 export function speakerName(speaker: string): string {
+  if (speaker === UNKNOWN_SPEAKER) return "Unknown speaker";
   return `Speaker ${Number(speaker.slice("speaker_".length)) + 1}`;
 }
 

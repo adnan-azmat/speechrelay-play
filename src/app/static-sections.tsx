@@ -1,10 +1,11 @@
 import { config } from "@/lib/config";
 import { AVAILABILITY_NOTE } from "@/lib/messages";
 import {
+  PLAYGROUND_CAPACITY_SENTENCE,
   PLAYGROUND_LIMIT_TITLE,
   PLAYGROUND_MAX_SPEAKERS,
-  PLAYGROUND_OTHERS,
-  PLAYGROUND_SIMULTANEOUS_SPEAKERS,
+  PLAYGROUND_OVERLAP_SENTENCE,
+  PLAYGROUND_TALK_WITH,
 } from "@/lib/speakers";
 import styles from "./page.module.css";
 
@@ -16,8 +17,8 @@ export function HowItWorks() {
     <section className={styles.howItWorks} aria-labelledby="how-it-works-title">
       <h2 id="how-it-works-title">How it works</h2>
       <p>
-        Sign in, allow microphone access, talk with {PLAYGROUND_OTHERS}, then
-        finish the session to keep the transcript.
+        Sign in, allow microphone access, {PLAYGROUND_TALK_WITH}, then finish
+        the session to keep the transcript.
       </p>
       <p>{AVAILABILITY_NOTE}</p>
     </section>
@@ -32,11 +33,7 @@ export function SpeakerLimitNotice() {
     >
       <h2 id="speaker-limit-title">{PLAYGROUND_LIMIT_TITLE}</h2>
       <p>
-        This playground handles up to {PLAYGROUND_MAX_SPEAKERS} speakers per
-        session. When more than {PLAYGROUND_SIMULTANEOUS_SPEAKERS} people talk
-        at the same moment, SpeechRelay separates{" "}
-        {PLAYGROUND_SIMULTANEOUS_SPEAKERS} voices; extra voices are not given
-        their own track.
+        {PLAYGROUND_CAPACITY_SENTENCE} {PLAYGROUND_OVERLAP_SENTENCE}
       </p>
       {PLAYGROUND_MAX_SPEAKERS < 4 ? (
         <p>Four-speaker sessions are coming as a paid upgrade.</p>

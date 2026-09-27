@@ -17,11 +17,10 @@ product.
 
 It is a separate Next.js app on its **own origin**, `play.speechrelay.online`,
 deployed by Vercel (project `speechrelay-play`), which auto-deploys on push to
-`main`. It is **registration-gated**: the measured ceiling is four concurrent
-two-speaker sessions on one worker host (`dicon_serve/docs/AZURE_VALIDATION.md`
-§§24–26), and the owner starts and stops that host by hand, so it is usually at
-capacity 0. Do not write copy, docs or comments that imply the service is always
-available.
+`main`. It is **registration-gated**: the HEAT4 worker serves one session per
+16-core worker VM (DECISIONS 2026-09-27), and the owner starts and stops the
+fleet by hand, so it is usually at capacity 0. Do not write copy, docs or
+comments that imply the service is always available.
 
 ## Tracking — one queue only
 
@@ -183,9 +182,13 @@ depends on:
   an early end, never "Session complete". Say so distinctly from a network drop
   (1006), and keep "fleet" out of visitor copy.
 
-N3 can emit **eight speaker slot labels**, including in a two-speaker session.
-Keep all eight in rendering and exports. The playground requests two speakers
-by default; its configured limit does not change public capacity claims.
+N3 can emit **eight speaker slot labels**, including in a two-speaker session,
+and the HEAT4 worker sends words it cannot attribute under `unknown`. Keep all
+eight and `unknown` in rendering and exports; `unknown` is shown as "Unknown
+speaker", never as another numbered speaker. The playground requests eight
+speakers by default (`NEXT_PUBLIC_PLAYGROUND_MAX_SPEAKERS`, 1–8); its
+configured limit does not change public capacity claims. At eight, the consent
+sentence before Start is owner-approved wording (DECISIONS 2026-09-27).
 
 `contracts/v1/` is a pinned copy of the core repository's contract fixture,
 checked by `tests/contracts.test.ts` with no sibling checkout. Update it only by

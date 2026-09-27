@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import Page from "@/app/page";
 import { SpeakerLimitNotice } from "@/app/static-sections";
@@ -15,6 +15,8 @@ import {
 } from "@/lib/messages";
 import { textOf } from "./helpers/html";
 
+const CONSENT_SPEAKERS =
+  "This playground handles up to eight speakers per session, four at a time.";
 const pageHtml = renderToStaticMarkup(<Page />);
 const speakerLimitHtml = renderToStaticMarkup(<SpeakerLimitNotice />);
 const siteCopy = [
@@ -62,6 +64,11 @@ describe("before any button press", () => {
     // #49: the other speaker never signed anything; this line and the
     // privacy policy are where they are covered.
     expect(text).toContain("Tell anyone else you record.");
+    // Owner-approved consent wording (DECISIONS 2026-09-27): only the speaker
+    // sentence changed; the rest of the paragraph stays word for word.
+    expect(text).toContain(
+      `Sign in with Google or GitHub to start. ${CONSENT_SPEAKERS} ${HOW_IT_WORKS_AUDIO}`,
+    );
     const startIndex = text.indexOf("Start microphone");
     // The static site can render an honest "not configured" state in CI and
     // on a fresh checkout. When the action exists, all preflight obligations
@@ -70,7 +77,8 @@ describe("before any button press", () => {
     expect(text.indexOf("Sign in with Google or GitHub")).toBeLessThan(
       startIndex,
     );
-    expect(text.indexOf("speakers per session")).toBeLessThan(startIndex);
+    expect(text.indexOf(CONSENT_SPEAKERS)).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf(CONSENT_SPEAKERS)).toBeLessThan(startIndex);
     expect(text.indexOf(HOW_IT_WORKS_AUDIO)).toBeLessThan(startIndex);
   });
 
@@ -105,8 +113,10 @@ describe("playground speaker limit", () => {
   it("states the eight-speaker limit, four at once, and how extra voices are handled", () => {
     const text = textOf(speakerLimitHtml).replace(/\s+/g, " ");
     expect(text).toContain("Eight-speaker playground");
-    expect(text).toContain("up to 8 speakers per session");
-    expect(text).toContain("When more than 4 people talk at the same moment");
+    expect(text).toContain("up to eight speakers per session, four at a time");
+    expect(text).toContain(
+      "When more than four people talk at the same moment",
+    );
     expect(text).toContain("extra voices are not given their own track");
   });
 
@@ -128,5 +138,45 @@ describe("security invariant: token persistence is forbidden", () => {
       .map((file) => readFileSync(resolve(sourceRoot, file), "utf8"))
       .join("\n");
     expect(source).not.toMatch(/localStorage|sessionStorage|document\.cookie/);
+  });
+});
+
+// The build-time limit may be set from one to eight; every value must read as
+// English, and one speaker has no "other people" to talk with (REVIEW-2, #251).
+describe.each([
+  ["1", "one speaker per session", "talk, then finish"],
+  ["2", "up to two speakers per session", "talk with one other person"],
+  [
+    "4",
+    "up to four speakers per session",
+    "talk with up to three other people",
+  ],
+  [
+    "8",
+    "up to eight speakers per session, four at a time",
+    "talk with up to seven other people",
+  ],
+])("speaker copy for a limit of %s", (limit, capacity, howItWorks) => {
+  it("names the capacity and the people in plain English", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PLAYGROUND_MAX_SPEAKERS", limit);
+    vi.resetModules();
+    try {
+      const sections = await import("@/app/static-sections");
+      const { HOW_IT_WORKS_STEPS } = await import("@/lib/messages");
+      const text = [
+        textOf(renderToStaticMarkup(<sections.HowItWorks />)),
+        textOf(renderToStaticMarkup(<sections.SpeakerLimitNotice />)),
+        ...HOW_IT_WORKS_STEPS,
+      ]
+        .join("\n")
+        .replace(/\s+/g, " ");
+      expect(text).toContain(`This playground handles ${capacity}.`);
+      expect(text).toContain(howItWorks);
+      expect(text).not.toMatch(/\b[01] (speakers|people|voices|other)\b|\b0\b/);
+      expect(text).not.toMatch(/\bone (speakers|people|voices)\b/);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

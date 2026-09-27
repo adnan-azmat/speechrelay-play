@@ -97,6 +97,7 @@ import {
   hasText,
   observedLag,
   rollingAverage,
+  UNKNOWN_SPEAKER,
   visibleConversation,
   type TranscriptState,
 } from "@/lib/transcript";
@@ -1586,16 +1587,20 @@ function State({
 }
 const SPEAKER_MARKS = ["●", "■", "▲", "◆", "○", "□", "△", "◇"];
 
-function speakerIndex(speaker: string): number {
+// Unattributed words take a neutral colour and their own mark, never a
+// numbered speaker's.
+function speakerIndex(speaker: string): number | "unknown" {
+  if (speaker === UNKNOWN_SPEAKER) return "unknown";
   return Number(speaker.slice("speaker_".length));
 }
 
 // A shape as well as a colour, so a speaker is never told apart by colour
 // alone; the name beside it is what assistive technology reads.
 function SpeakerMark({ speaker }: { speaker: string }) {
+  const index = speakerIndex(speaker);
   return (
     <span className={styles.mark} aria-hidden="true">
-      {SPEAKER_MARKS[speakerIndex(speaker)]}
+      {index === "unknown" ? "?" : SPEAKER_MARKS[index]}
     </span>
   );
 }

@@ -51,7 +51,9 @@ test("a signed-out visitor is told to sign in and never asked for the microphone
   expect(await page.evaluate(() => window.__getUserMediaCalls)).toBe(0);
   expect(tokenRequests).toEqual([]);
   await expectInOrder(
-    page.getByText(/This playground handles two speakers per session/),
+    page.getByText(
+      /to start\. This playground handles up to eight speakers per session, four at a time\./,
+    ),
     gate,
     page.getByRole("figure", {
       name: "Illustrative conversation with synthetic voices",
@@ -86,7 +88,9 @@ test("a signed-in visitor sees their account and starts with one click", async (
   expect(signOut.searchParams.get("callbackUrl")).toBe("http://127.0.0.1:3100");
 
   await expectInOrder(
-    page.getByText(/This playground handles two speakers per session/),
+    page.getByText(
+      /to start\. This playground handles up to eight speakers per session, four at a time\./,
+    ),
     page.getByRole("button", { name: "Start microphone" }),
     page.getByRole("figure", {
       name: "Illustrative conversation with synthetic voices",

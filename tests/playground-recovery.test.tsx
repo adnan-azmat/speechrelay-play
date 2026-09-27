@@ -903,6 +903,21 @@ describe("playground recovery", () => {
     );
   });
 
+  it("serialises unattributed words under their own heading", () => {
+    const state = applyPartial(emptyTranscript(), {
+      speaker: "unknown",
+      revision: 1,
+      stable_prefix_words: 0,
+      appended: ["overlapping", "words"],
+      open_word: "",
+      audio_end_s: 0,
+    });
+
+    expect(serializeTranscript(state, "")).toBe(
+      "Unknown speaker\noverlapping words",
+    );
+  });
+
   // #142: the view shows only a bounded tail, but copy and download must still
   // carry every word.
   it("serialises every word after the view has trimmed older ones", () => {
