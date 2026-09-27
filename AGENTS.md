@@ -307,7 +307,7 @@ A backing-off `expect.poll` on the level meter kept sampling between beeps and f
 The meter samples the loudest peak every 100 ms and resets it; an 80 ms block keeps it seeing sound each tick, while a block near the worker's 320 ms frame made it drop to quiet between blocks (#148). Finish asks the worklet to flush and ends the stream only from the acknowledgement, so audio never arrives after `stream.end`; where the unit-test worklet port has no `postMessage`, `stop()` ends the stream directly.
 
 **A transcript turn's words are cached against the turn object.**
-`visibleConversation` shares a turn's `words` array between renders, and `Turn` is memoised on it, so the active turn must keep getting a new object (as `withWords` does) or its new words would not render (#142).
+`visibleConversation` shares a turn's `words` array between renders, and `Turn` is memoised on it, so the active turn must keep getting a new object (as `withWords` does) or its new words would not render (#142). A lane of overlapping speech (#252) joins its speaker's turns in the stretch and is cached on the last of them, so the same rule keeps a growing lane rendering.
 
 **A CSS module rejects a selector with no local class.**
 `[data-speaker="0"] { … }` failed `next build` ("not pure") while typecheck, lint and vitest passed (#165); scope it, as in `.results [data-speaker="0"]`. Only `pnpm build` (and the e2e server it starts) catches this.

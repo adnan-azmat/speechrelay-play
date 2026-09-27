@@ -1,0 +1,1585 @@
+[
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 1,
+    "stable_prefix_words": 0,
+    "appended": ["old", "very"],
+    "open_word": "",
+    "audio_end_s": 7.04
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 2,
+    "stable_prefix_words": 2,
+    "appended": ["popular", "to"],
+    "open_word": "",
+    "audio_end_s": 8.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 1,
+    "stable_prefix_words": 0,
+    "appended": ["he", "was", "popular", "to"],
+    "open_word": "",
+    "audio_end_s": 8.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 2,
+    "stable_prefix_words": 4,
+    "appended": ["drive"],
+    "open_word": "",
+    "audio_end_s": 8.96
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 1,
+    "stable_prefix_words": 0,
+    "appended": ["whereby"],
+    "open_word": "",
+    "audio_end_s": 9.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 3,
+    "stable_prefix_words": 5,
+    "appended": ["whereby"],
+    "open_word": "",
+    "audio_end_s": 9.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 2,
+    "stable_prefix_words": 1,
+    "appended": ["luck", "taking"],
+    "open_word": "",
+    "audio_end_s": 10.24
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 3,
+    "stable_prefix_words": 3,
+    "appended": ["babies"],
+    "open_word": "",
+    "audio_end_s": 10.88
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 3,
+    "stable_prefix_words": 4,
+    "appended": ["drive"],
+    "open_word": "",
+    "audio_end_s": 12.16
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 4,
+    "stable_prefix_words": 5,
+    "appended": ["the"],
+    "open_word": "",
+    "audio_end_s": 14.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 4,
+    "stable_prefix_words": 4,
+    "appended": ["became"],
+    "open_word": "",
+    "audio_end_s": 14.72
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 5,
+    "stable_prefix_words": 5,
+    "appended": ["their"],
+    "open_word": "",
+    "audio_end_s": 16
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 6,
+    "stable_prefix_words": 6,
+    "appended": ["over", "the"],
+    "open_word": "",
+    "audio_end_s": 16.64
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 7,
+    "stable_prefix_words": 8,
+    "appended": ["tiny", "features"],
+    "open_word": "",
+    "audio_end_s": 17.28
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 8,
+    "stable_prefix_words": 10,
+    "appended": ["of", "the"],
+    "open_word": "",
+    "audio_end_s": 17.92
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 9,
+    "stable_prefix_words": 12,
+    "appended": ["tiresome", "god"],
+    "open_word": "",
+    "audio_end_s": 19.2
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 10,
+    "stable_prefix_words": 14,
+    "appended": ["as", "a"],
+    "open_word": "",
+    "audio_end_s": 19.84
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 11,
+    "stable_prefix_words": 16,
+    "appended": ["direct"],
+    "open_word": "",
+    "audio_end_s": 20.48
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 12,
+    "stable_prefix_words": 17,
+    "appended": ["consequence", "of"],
+    "open_word": "",
+    "audio_end_s": 21.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 13,
+    "stable_prefix_words": 19,
+    "appended": ["the", "sick"],
+    "open_word": "",
+    "audio_end_s": 21.76
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 5,
+    "stable_prefix_words": 6,
+    "appended": ["intelligence"],
+    "open_word": "",
+    "audio_end_s": 22.400000000000002
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 14,
+    "stable_prefix_words": 21,
+    "appended": ["man", "thus"],
+    "open_word": "",
+    "audio_end_s": 22.400000000000002
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 15,
+    "stable_prefix_words": 23,
+    "appended": ["left"],
+    "open_word": "",
+    "audio_end_s": 23.04
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 16,
+    "stable_prefix_words": 24,
+    "appended": ["had"],
+    "open_word": "",
+    "audio_end_s": 23.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 4,
+    "stable_prefix_words": 6,
+    "appended": ["lucky"],
+    "open_word": "",
+    "audio_end_s": 23.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 17,
+    "stable_prefix_words": 25,
+    "appended": ["given"],
+    "open_word": "",
+    "audio_end_s": 23.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 6,
+    "stable_prefix_words": 7,
+    "appended": ["they"],
+    "open_word": "",
+    "audio_end_s": 24.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 18,
+    "stable_prefix_words": 26,
+    "appended": ["child"],
+    "open_word": "",
+    "audio_end_s": 24.96
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 7,
+    "stable_prefix_words": 8,
+    "appended": ["rolled"],
+    "open_word": "",
+    "audio_end_s": 25.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 19,
+    "stable_prefix_words": 27,
+    "appended": ["whose", "place"],
+    "open_word": "",
+    "audio_end_s": 25.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 8,
+    "stable_prefix_words": 9,
+    "appended": ["hay"],
+    "open_word": "",
+    "audio_end_s": 26.240000000000002
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 20,
+    "stable_prefix_words": 29,
+    "appended": ["was", "all"],
+    "open_word": "",
+    "audio_end_s": 26.240000000000002
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 21,
+    "stable_prefix_words": 31,
+    "appended": ["that", "same"],
+    "open_word": "",
+    "audio_end_s": 26.88
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 22,
+    "stable_prefix_words": 33,
+    "appended": ["dishonored"],
+    "open_word": "",
+    "audio_end_s": 27.52
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 23,
+    "stable_prefix_words": 34,
+    "appended": ["soul"],
+    "open_word": "",
+    "audio_end_s": 28.8
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 24,
+    "stable_prefix_words": 35,
+    "appended": ["only", "in"],
+    "open_word": "",
+    "audio_end_s": 30.080000000000002
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 25,
+    "stable_prefix_words": 37,
+    "appended": ["the"],
+    "open_word": "",
+    "audio_end_s": 30.72
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 9,
+    "stable_prefix_words": 10,
+    "appended": ["fever"],
+    "open_word": "",
+    "audio_end_s": 31.36
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 10,
+    "stable_prefix_words": 11,
+    "appended": ["heavy"],
+    "open_word": "",
+    "audio_end_s": 33.28
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 26,
+    "stable_prefix_words": 38,
+    "appended": ["house"],
+    "open_word": "",
+    "audio_end_s": 33.92
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 11,
+    "stable_prefix_words": 12,
+    "appended": ["the", "souls", "to"],
+    "open_word": "",
+    "audio_end_s": 34.56
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 12,
+    "stable_prefix_words": 15,
+    "appended": ["fit", "into"],
+    "open_word": "",
+    "audio_end_s": 35.2
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 27,
+    "stable_prefix_words": 39,
+    "appended": ["to", "the", "heaven"],
+    "open_word": "",
+    "audio_end_s": 35.2
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 5,
+    "stable_prefix_words": 7,
+    "appended": ["solids"],
+    "open_word": "",
+    "audio_end_s": 35.2
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 28,
+    "stable_prefix_words": 42,
+    "appended": ["yet", "these", "thoughts"],
+    "open_word": "",
+    "audio_end_s": 36.480000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 13,
+    "stable_prefix_words": 17,
+    "appended": ["the"],
+    "open_word": "",
+    "audio_end_s": 37.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 29,
+    "stable_prefix_words": 45,
+    "appended": ["affected"],
+    "open_word": "",
+    "audio_end_s": 37.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 6,
+    "stable_prefix_words": 8,
+    "appended": ["called", "the"],
+    "open_word": "",
+    "audio_end_s": 37.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 30,
+    "stable_prefix_words": 46,
+    "appended": ["hester", "prim"],
+    "open_word": "",
+    "audio_end_s": 37.76
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 7,
+    "stable_prefix_words": 10,
+    "appended": ["word"],
+    "open_word": "",
+    "audio_end_s": 37.76
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 14,
+    "stable_prefix_words": 18,
+    "appended": ["hedge"],
+    "open_word": "",
+    "audio_end_s": 38.4
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 31,
+    "stable_prefix_words": 48,
+    "appended": ["lasts"],
+    "open_word": "",
+    "audio_end_s": 38.4
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 8,
+    "stable_prefix_words": 11,
+    "appended": ["the", "words"],
+    "open_word": "",
+    "audio_end_s": 38.4
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 32,
+    "stable_prefix_words": 49,
+    "appended": ["if", "hope"],
+    "open_word": "",
+    "audio_end_s": 39.04
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 9,
+    "stable_prefix_words": 13,
+    "appended": ["have"],
+    "open_word": "",
+    "audio_end_s": 39.04
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 33,
+    "stable_prefix_words": 51,
+    "appended": ["human"],
+    "open_word": "",
+    "audio_end_s": 39.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 10,
+    "stable_prefix_words": 14,
+    "appended": ["shelly", "strikes"],
+    "open_word": "",
+    "audio_end_s": 39.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 15,
+    "stable_prefix_words": 19,
+    "appended": ["heredity"],
+    "open_word": "",
+    "audio_end_s": 40.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 34,
+    "stable_prefix_words": 52,
+    "appended": ["apprehension"],
+    "open_word": "",
+    "audio_end_s": 40.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 11,
+    "stable_prefix_words": 16,
+    "appended": ["upon", "them"],
+    "open_word": "",
+    "audio_end_s": 40.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 35,
+    "stable_prefix_words": 53,
+    "appended": ["the", "child"],
+    "open_word": "",
+    "audio_end_s": 40.96
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 16,
+    "stable_prefix_words": 20,
+    "appended": ["the", "cause", "of"],
+    "open_word": "",
+    "audio_end_s": 41.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 36,
+    "stable_prefix_words": 55,
+    "appended": ["had", "a"],
+    "open_word": "",
+    "audio_end_s": 41.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 17,
+    "stable_prefix_words": 23,
+    "appended": ["all", "our"],
+    "open_word": "",
+    "audio_end_s": 42.24
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 37,
+    "stable_prefix_words": 57,
+    "appended": ["native", "grace"],
+    "open_word": "",
+    "audio_end_s": 42.24
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 38,
+    "stable_prefix_words": 59,
+    "appended": ["which", "does", "not"],
+    "open_word": "",
+    "audio_end_s": 42.88
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 39,
+    "stable_prefix_words": 62,
+    "appended": ["invariably"],
+    "open_word": "",
+    "audio_end_s": 43.52
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 40,
+    "stable_prefix_words": 63,
+    "appended": ["coexist"],
+    "open_word": "",
+    "audio_end_s": 44.160000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 41,
+    "stable_prefix_words": 64,
+    "appended": ["with"],
+    "open_word": "",
+    "audio_end_s": 44.800000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 42,
+    "stable_prefix_words": 65,
+    "appended": ["thoughtless"],
+    "open_word": "",
+    "audio_end_s": 45.44
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 43,
+    "stable_prefix_words": 66,
+    "appended": ["material"],
+    "open_word": "",
+    "audio_end_s": 46.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 44,
+    "stable_prefix_words": 67,
+    "appended": ["tires"],
+    "open_word": "",
+    "audio_end_s": 47.36
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 45,
+    "stable_prefix_words": 68,
+    "appended": ["however"],
+    "open_word": "",
+    "audio_end_s": 48
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 46,
+    "stable_prefix_words": 69,
+    "appended": ["simply", "on", "the"],
+    "open_word": "",
+    "audio_end_s": 48.64
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 47,
+    "stable_prefix_words": 72,
+    "appended": ["radius"],
+    "open_word": "",
+    "audio_end_s": 49.92
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 48,
+    "stable_prefix_words": 73,
+    "appended": ["under", "the", "very"],
+    "open_word": "",
+    "audio_end_s": 51.2
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 49,
+    "stable_prefix_words": 76,
+    "appended": ["garb", "that"],
+    "open_word": "",
+    "audio_end_s": 51.84
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 50,
+    "stable_prefix_words": 78,
+    "appended": ["precisely"],
+    "open_word": "",
+    "audio_end_s": 52.480000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 51,
+    "stable_prefix_words": 79,
+    "appended": ["you", "came"],
+    "open_word": "",
+    "audio_end_s": 53.120000000000005
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 12,
+    "stable_prefix_words": 18,
+    "appended": ["marvelously"],
+    "open_word": "",
+    "audio_end_s": 53.120000000000005
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 52,
+    "stable_prefix_words": 81,
+    "appended": ["into"],
+    "open_word": "",
+    "audio_end_s": 53.76
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 53,
+    "stable_prefix_words": 82,
+    "appended": ["the", "little"],
+    "open_word": "",
+    "audio_end_s": 54.4
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 18,
+    "stable_prefix_words": 25,
+    "appended": ["faults"],
+    "open_word": "",
+    "audio_end_s": 56.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 54,
+    "stable_prefix_words": 84,
+    "appended": ["personally", "indicates"],
+    "open_word": "",
+    "audio_end_s": 56.32
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 55,
+    "stable_prefix_words": 86,
+    "appended": ["and"],
+    "open_word": "",
+    "audio_end_s": 56.96
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 19,
+    "stable_prefix_words": 26,
+    "appended": ["a", "place"],
+    "open_word": "",
+    "audio_end_s": 57.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 56,
+    "stable_prefix_words": 87,
+    "appended": ["did", "not", "or"],
+    "open_word": "",
+    "audio_end_s": 57.6
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 20,
+    "stable_prefix_words": 28,
+    "appended": ["where", "a", "guest"],
+    "open_word": "",
+    "audio_end_s": 58.24
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 57,
+    "stable_prefix_words": 90,
+    "appended": ["their", "fairly"],
+    "open_word": "",
+    "audio_end_s": 58.24
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 21,
+    "stable_prefix_words": 31,
+    "appended": ["often", "gives"],
+    "open_word": "",
+    "audio_end_s": 58.88
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 58,
+    "stable_prefix_words": 92,
+    "appended": ["expressed"],
+    "open_word": "",
+    "audio_end_s": 58.88
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 22,
+    "stable_prefix_words": 33,
+    "appended": ["up", "good"],
+    "open_word": "",
+    "audio_end_s": 59.52
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 59,
+    "stable_prefix_words": 93,
+    "appended": ["various"],
+    "open_word": "",
+    "audio_end_s": 59.52
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 23,
+    "stable_prefix_words": 35,
+    "appended": ["dollars"],
+    "open_word": "",
+    "audio_end_s": 60.160000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 60,
+    "stable_prefix_words": 94,
+    "appended": ["products"],
+    "open_word": "",
+    "audio_end_s": 60.160000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 13,
+    "stable_prefix_words": 19,
+    "appended": ["distinctly"],
+    "open_word": "",
+    "audio_end_s": 60.160000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 24,
+    "stable_prefix_words": 36,
+    "appended": ["for", "poor"],
+    "open_word": "",
+    "audio_end_s": 60.800000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 61,
+    "stable_prefix_words": 95,
+    "appended": ["of", "her", "old"],
+    "open_word": "",
+    "audio_end_s": 60.800000000000004
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_2",
+    "revision": 14,
+    "stable_prefix_words": 20,
+    "appended": ["extinguished"],
+    "open_word": "",
+    "audio_end_s": 62.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 62,
+    "stable_prefix_words": 98,
+    "appended": ["waters"],
+    "open_word": "",
+    "audio_end_s": 62.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 63,
+    "stable_prefix_words": 99,
+    "appended": ["could", "only", "account", "for"],
+    "open_word": "",
+    "audio_end_s": 63.36
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 64,
+    "stable_prefix_words": 103,
+    "appended": ["the", "child", "is"],
+    "open_word": "",
+    "audio_end_s": 64
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 65,
+    "stable_prefix_words": 106,
+    "appended": ["character"],
+    "open_word": "",
+    "audio_end_s": 64.64
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 66,
+    "stable_prefix_words": 107,
+    "appended": ["and", "in", "this"],
+    "open_word": "",
+    "audio_end_s": 65.28
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 67,
+    "stable_prefix_words": 110,
+    "appended": ["den"],
+    "open_word": "",
+    "audio_end_s": 65.92
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 68,
+    "stable_prefix_words": 111,
+    "appended": ["most"],
+    "open_word": "",
+    "audio_end_s": 66.56
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 69,
+    "stable_prefix_words": 112,
+    "appended": ["people", "to", "avoid"],
+    "open_word": "",
+    "audio_end_s": 68.48
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 70,
+    "stable_prefix_words": 115,
+    "appended": ["such"],
+    "open_word": "",
+    "audio_end_s": 69.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 25,
+    "stable_prefix_words": 38,
+    "appended": ["waters"],
+    "open_word": "",
+    "audio_end_s": 74.88
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 1,
+    "stable_prefix_words": 0,
+    "appended": ["i", "had", "always", "known"],
+    "open_word": "",
+    "audio_end_s": 76.16
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 2,
+    "stable_prefix_words": 4,
+    "appended": ["him"],
+    "open_word": "",
+    "audio_end_s": 76.8
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 1,
+    "stable_prefix_words": 0,
+    "appended": ["pestering"],
+    "open_word": "",
+    "audio_end_s": 78.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_0",
+    "revision": 26,
+    "stable_prefix_words": 39,
+    "appended": ["know"],
+    "open_word": "",
+    "audio_end_s": 78.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 2,
+    "stable_prefix_words": 1,
+    "appended": ["this"],
+    "open_word": "",
+    "audio_end_s": 79.36
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 3,
+    "stable_prefix_words": 5,
+    "appended": ["this", "particular"],
+    "open_word": "",
+    "audio_end_s": 79.36
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 4,
+    "stable_prefix_words": 7,
+    "appended": ["occasion"],
+    "open_word": "",
+    "audio_end_s": 80
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 5,
+    "stable_prefix_words": 8,
+    "appended": ["he", "was", "in", "such", "a"],
+    "open_word": "",
+    "audio_end_s": 80.64
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 6,
+    "stable_prefix_words": 13,
+    "appended": ["season", "of"],
+    "open_word": "",
+    "audio_end_s": 81.28
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 3,
+    "stable_prefix_words": 2,
+    "appended": ["particular"],
+    "open_word": "",
+    "audio_end_s": 81.92
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 7,
+    "stable_prefix_words": 15,
+    "appended": ["unconsciously", "various"],
+    "open_word": "",
+    "audio_end_s": 83.84
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 8,
+    "stable_prefix_words": 17,
+    "appended": ["old"],
+    "open_word": "",
+    "audio_end_s": 84.48
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 9,
+    "stable_prefix_words": 18,
+    "appended": ["curves"],
+    "open_word": "",
+    "audio_end_s": 85.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 4,
+    "stable_prefix_words": 3,
+    "appended": ["shoes"],
+    "open_word": "",
+    "audio_end_s": 85.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 5,
+    "stable_prefix_words": 4,
+    "appended": ["my"],
+    "open_word": "",
+    "audio_end_s": 86.4
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 10,
+    "stable_prefix_words": 19,
+    "appended": ["my", "friends"],
+    "open_word": "",
+    "audio_end_s": 86.4
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 6,
+    "stable_prefix_words": 5,
+    "appended": ["friend", "tender"],
+    "open_word": "",
+    "audio_end_s": 87.04
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 11,
+    "stable_prefix_words": 21,
+    "appended": ["attended"],
+    "open_word": "",
+    "audio_end_s": 87.04
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 12,
+    "stable_prefix_words": 22,
+    "appended": ["who", "looted", "the"],
+    "open_word": "",
+    "audio_end_s": 87.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 13,
+    "stable_prefix_words": 25,
+    "appended": ["report"],
+    "open_word": "",
+    "audio_end_s": 88.32000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 14,
+    "stable_prefix_words": 26,
+    "appended": ["to", "his"],
+    "open_word": "",
+    "audio_end_s": 89.60000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 15,
+    "stable_prefix_words": 28,
+    "appended": ["congenial"],
+    "open_word": "",
+    "audio_end_s": 90.24
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 7,
+    "stable_prefix_words": 7,
+    "appended": ["loan"],
+    "open_word": "",
+    "audio_end_s": 97.92
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 8,
+    "stable_prefix_words": 8,
+    "appended": ["i", "had", "to", "read"],
+    "open_word": "",
+    "audio_end_s": 99.2
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 9,
+    "stable_prefix_words": 12,
+    "appended": ["to", "no"],
+    "open_word": "",
+    "audio_end_s": 99.84
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 10,
+    "stable_prefix_words": 14,
+    "appended": ["one"],
+    "open_word": "",
+    "audio_end_s": 101.76
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 11,
+    "stable_prefix_words": 15,
+    "appended": ["i", "was"],
+    "open_word": "",
+    "audio_end_s": 103.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 16,
+    "stable_prefix_words": 29,
+    "appended": ["lookout"],
+    "open_word": "",
+    "audio_end_s": 104.96000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 12,
+    "stable_prefix_words": 17,
+    "appended": ["absent"],
+    "open_word": "",
+    "audio_end_s": 105.60000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 17,
+    "stable_prefix_words": 30,
+    "appended": ["the", "only"],
+    "open_word": "",
+    "audio_end_s": 106.24000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 18,
+    "stable_prefix_words": 32,
+    "appended": ["duplicate"],
+    "open_word": "",
+    "audio_end_s": 107.52
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 19,
+    "stable_prefix_words": 33,
+    "appended": ["was", "that"],
+    "open_word": "",
+    "audio_end_s": 108.8
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 20,
+    "stable_prefix_words": 35,
+    "appended": ["much", "along", "is"],
+    "open_word": "",
+    "audio_end_s": 109.44
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 21,
+    "stable_prefix_words": 38,
+    "appended": ["there"],
+    "open_word": "",
+    "audio_end_s": 110.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 22,
+    "stable_prefix_words": 39,
+    "appended": ["manufacturers"],
+    "open_word": "",
+    "audio_end_s": 110.72
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 13,
+    "stable_prefix_words": 18,
+    "appended": ["distrust"],
+    "open_word": "",
+    "audio_end_s": 110.72
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 14,
+    "stable_prefix_words": 19,
+    "appended": ["looked", "up", "in"],
+    "open_word": "",
+    "audio_end_s": 112
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 23,
+    "stable_prefix_words": 40,
+    "appended": ["commanded"],
+    "open_word": "",
+    "audio_end_s": 112
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 15,
+    "stable_prefix_words": 22,
+    "appended": ["my"],
+    "open_word": "",
+    "audio_end_s": 112.64
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 24,
+    "stable_prefix_words": 41,
+    "appended": ["for", "ten"],
+    "open_word": "",
+    "audio_end_s": 112.64
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 16,
+    "stable_prefix_words": 23,
+    "appended": ["turn"],
+    "open_word": "",
+    "audio_end_s": 113.28
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 25,
+    "stable_prefix_words": 43,
+    "appended": ["years", "and"],
+    "open_word": "",
+    "audio_end_s": 113.28
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 26,
+    "stable_prefix_words": 45,
+    "appended": ["his"],
+    "open_word": "",
+    "audio_end_s": 113.92
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 17,
+    "stable_prefix_words": 24,
+    "appended": ["with"],
+    "open_word": "",
+    "audio_end_s": 114.56
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 27,
+    "stable_prefix_words": 46,
+    "appended": ["contact"],
+    "open_word": "",
+    "audio_end_s": 114.56
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 18,
+    "stable_prefix_words": 25,
+    "appended": ["a"],
+    "open_word": "",
+    "audio_end_s": 115.2
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 28,
+    "stable_prefix_words": 47,
+    "appended": ["absolutely"],
+    "open_word": "",
+    "audio_end_s": 117.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 19,
+    "stable_prefix_words": 26,
+    "appended": ["good"],
+    "open_word": "",
+    "audio_end_s": 117.12
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 29,
+    "stable_prefix_words": 48,
+    "appended": ["tables"],
+    "open_word": "",
+    "audio_end_s": 118.4
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 30,
+    "stable_prefix_words": 49,
+    "appended": ["was", "aware", "that", "some"],
+    "open_word": "",
+    "audio_end_s": 119.04
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 31,
+    "stable_prefix_words": 53,
+    "appended": ["of", "the", "morning"],
+    "open_word": "",
+    "audio_end_s": 119.68
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 32,
+    "stable_prefix_words": 56,
+    "appended": ["research"],
+    "open_word": "",
+    "audio_end_s": 120.32000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 33,
+    "stable_prefix_words": 57,
+    "appended": ["of", "the"],
+    "open_word": "",
+    "audio_end_s": 120.96000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 34,
+    "stable_prefix_words": 59,
+    "appended": ["mountain"],
+    "open_word": "",
+    "audio_end_s": 121.60000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 35,
+    "stable_prefix_words": 60,
+    "appended": ["was"],
+    "open_word": "",
+    "audio_end_s": 122.88
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 20,
+    "stable_prefix_words": 27,
+    "appended": ["table"],
+    "open_word": "",
+    "audio_end_s": 124.16
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 36,
+    "stable_prefix_words": 61,
+    "appended": ["i", "had", "left", "them"],
+    "open_word": "",
+    "audio_end_s": 124.16
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 37,
+    "stable_prefix_words": 65,
+    "appended": ["always"],
+    "open_word": "",
+    "audio_end_s": 124.8
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 21,
+    "stable_prefix_words": 28,
+    "appended": ["had", "caused"],
+    "open_word": "",
+    "audio_end_s": 125.44
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 22,
+    "stable_prefix_words": 30,
+    "appended": ["the"],
+    "open_word": "",
+    "audio_end_s": 126.08
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_1",
+    "revision": 71,
+    "stable_prefix_words": 116,
+    "appended": ["a", "mislead"],
+    "open_word": "",
+    "audio_end_s": 126.88000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_6",
+    "revision": 38,
+    "stable_prefix_words": 66,
+    "appended": ["they", "were"],
+    "open_word": "",
+    "audio_end_s": 126.88000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "speaker_5",
+    "revision": 23,
+    "stable_prefix_words": 31,
+    "appended": ["last"],
+    "open_word": "",
+    "audio_end_s": 126.88000000000001
+  },
+  {
+    "type": "transcript.partial",
+    "speaker": "unknown",
+    "revision": 1,
+    "stable_prefix_words": 0,
+    "appended": ["to"],
+    "open_word": "",
+    "audio_end_s": 126.88000000000001
+  },
+  { "type": "transcript.final", "speaker": "unknown", "text": "to" },
+  {
+    "type": "transcript.final",
+    "speaker": "speaker_0",
+    "text": "old very popular to drive the intelligence they rolled hay fever heavy the souls to fit into the hedge heredity the cause of all our faults a place where a guest often gives up good dollars for poor waters know"
+  },
+  {
+    "type": "transcript.final",
+    "speaker": "speaker_1",
+    "text": "whereby luck taking babies became their over the tiny features of the tiresome god as a direct consequence of the sick man thus left had given child whose place was all that same dishonored soul only in the house to the heaven yet these thoughts affected hester prim lasts if hope human apprehension the child had a native grace which does not invariably coexist with thoughtless material tires however simply on the radius under the very garb that precisely you came into the little personally indicates and did not or their fairly expressed various products of her old waters could only account for the child is character and in this den most people to avoid such a mislead"
+  },
+  {
+    "type": "transcript.final",
+    "speaker": "speaker_2",
+    "text": "he was popular to drive whereby lucky solids called the word the words have shelly strikes upon them marvelously distinctly extinguished"
+  },
+  {
+    "type": "transcript.final",
+    "speaker": "speaker_5",
+    "text": "pestering this particular shoes my friend tender loan i had to read to no one i was absent distrust looked up in my turn with a good table had caused the last"
+  },
+  {
+    "type": "transcript.final",
+    "speaker": "speaker_6",
+    "text": "i had always known him this particular occasion he was in such a season of unconsciously various old curves my friends attended who looted the report to his congenial lookout the only duplicate was that much along is there manufacturers commanded for ten years and his contact absolutely tables was aware that some of the morning research of the mountain was i had left them always they were"
+  }
+]

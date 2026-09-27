@@ -59,6 +59,12 @@ application, closes that socket. Unmount is covered where it is actually
 observable, by `tests/playground-lifecycle.test.tsx` ("disposes the session and
 isolates handlers during unmount").
 
+- **Leaving the turn-to-turn margin on lanes** (no `.lanes .turn + .turn`
+  reset) fails `overlap.spec.ts` — `shows overlapping speakers side by side on
+a wide screen` — because the second lane sits 8 px below the first. Found, not
+  staged: measured 2026-09-27 while writing the spec, 1 failed, 1 passed. The
+  replayed events are a real HEAT4 session (#252).
+
 Nothing here exercises a real worker, a real token, or real inference. The
 WebSocket is a fake installed before the app loads, and every `/api/` route is
 intercepted; an uninstrumented API call is recorded and asserted against at the

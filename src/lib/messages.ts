@@ -184,6 +184,9 @@ export const OPEN_WORD_LEGEND = "are still being transcribed and may change.";
 export const TRANSCRIPT_CORRECTED =
   "The final transcript changed some of this speaker's earlier words.";
 export const JUMP_TO_LATEST = "Jump to latest words";
+// Heads a stretch where two or more people talked at once and each speaker's
+// words are shown in their own lane (#252). The export uses it too.
+export const OVERLAP_LABEL = "Speaking at the same time";
 // What a session that stopped waiting for its final transcript says (#201). It
 // never claims the transcript is complete, because it is not known to be.
 export const FINISH_TIMEOUT_TITLE = "The final transcript did not arrive";

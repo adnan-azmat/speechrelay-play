@@ -62,6 +62,7 @@ import {
   SIGN_IN_TITLE,
   SPEAKER_STATUS_LABEL,
   JUMP_TO_LATEST,
+  OVERLAP_LABEL,
   OPEN_WORD_LEGEND,
   OPEN_WORD_SAMPLE,
   TRANSCRIPT_CORRECTED,
@@ -99,6 +100,7 @@ import {
   rollingAverage,
   UNKNOWN_SPEAKER,
   visibleConversation,
+  type ConversationItem,
   type TranscriptState,
 } from "@/lib/transcript";
 import styles from "./page.module.css";
@@ -141,12 +143,14 @@ const MAX_REFUSED_PRESSES = 3;
 type StreamSessionClass = (typeof import("@/lib/session"))["StreamSession"];
 
 // The copied and downloaded text follows the conversation in the order it was
-// spoken, with the same marks the screen shows (#161, #165).
+// spoken, with the same marks the screen shows (#161, #165). A stretch where
+// people talked at once is headed as such, then gives each speaker's lane in
+// the order the screen shows them (#252).
 export function serializeTranscript(
   transcript: TranscriptState,
   quotaWarning: string,
 ): string {
-  const blocks = conversation(transcript).map((item) =>
+  const itemText = (item: ConversationItem) =>
     [
       speakerName(item.speaker),
       [...item.words, item.openWord ? `${item.openWord} ${OPEN_WORD_NOTE}` : ""]
@@ -156,7 +160,11 @@ export function serializeTranscript(
       item.corrected ? `${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_CORRECTED}` : "",
     ]
       .filter(Boolean)
-      .join("\n"),
+      .join("\n");
+  const blocks = conversation(transcript).map((block) =>
+    block.overlap
+      ? [`${OVERLAP_LABEL}:`, ...block.items.map(itemText)].join("\n")
+      : itemText(block.items[0]!),
   );
   return [...blocks, quotaWarning].filter(Boolean).join("\n\n");
 }
@@ -1002,7 +1010,7 @@ export default function Playground({
       ? undefined
       : `${SESSION_LENGTH_LABEL} ${formatDuration(durationSeconds)}`;
   const transcriptText = () => serializeTranscript(transcript, quotaWarning);
-  const { items: visibleTurns, trimmed: transcriptTrimmed } =
+  const { blocks: visibleBlocks, trimmed: transcriptTrimmed } =
     visibleConversation(transcript);
   const copyTranscript = async () => {
     try {
@@ -1345,16 +1353,20 @@ export default function Playground({
             onScroll={followConversation}
           >
             <ol>
-              {visibleTurns.map((item, index) => (
-                <Turn
-                  key={index}
-                  speaker={item.speaker}
-                  words={item.words}
-                  openWord={item.openWord}
-                  gap={item.gap}
-                  corrected={item.corrected}
-                />
-              ))}
+              {visibleBlocks.map((block, index) =>
+                block.overlap ? (
+                  <li key={index} className={styles.overlap}>
+                    <p className={styles.overlapLabel}>{OVERLAP_LABEL}</p>
+                    <ul className={styles.lanes}>
+                      {block.items.map((item) => (
+                        <Turn key={item.speaker} {...item} />
+                      ))}
+                    </ul>
+                  </li>
+                ) : (
+                  <Turn key={index} {...block.items[0]!} />
+                ),
+              )}
             </ol>
           </div>
           {following ? null : (

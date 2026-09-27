@@ -6,6 +6,7 @@ import {
   emptyTranscript,
   hasText,
   visibleConversation,
+  type ConversationBlock,
   type TranscriptState,
 } from "@/lib/transcript";
 
@@ -21,8 +22,11 @@ const partial = (
   ...overrides,
 });
 
+const items = (state: TranscriptState) =>
+  conversation(state).flatMap((block) => block.items);
+
 const said = (state: TranscriptState) =>
-  conversation(state).map((item) => [item.speaker, item.words.join(" ")]);
+  items(state).map((item) => [item.speaker, item.words.join(" ")]);
 
 describe("transcript reconciliation", () => {
   it("accumulates in-order partials", () => {
@@ -95,10 +99,12 @@ describe("transcript reconciliation", () => {
     );
     state = applyFinal(state, { speaker: "speaker_0", text: "hi" });
     state = applyFinal(state, { speaker: "unknown", text: "hello there" });
+    // At one audio moment these interleave, so they are one stretch of lanes
+    // in which the unknown words keep a lane of their own (#252).
+    expect(conversation(state).map((block) => block.overlap)).toEqual([true]);
     expect(said(state)).toEqual([
-      ["unknown", "hello"],
+      ["unknown", "hello there"],
       ["speaker_0", "hi"],
-      ["unknown", "there"],
     ]);
   });
 });
@@ -106,6 +112,7 @@ describe("transcript reconciliation", () => {
 // #142: only a bounded tail of the conversation is rendered, so a long session
 // does not grow the DOM; the model still holds every word.
 describe("visibleConversation", () => {
+  // Turns a few seconds apart, so none of them is a stretch of overlap.
   const say = (state: TranscriptState, speaker: string, words: string[]) =>
     applyPartial(state, {
       speaker,
@@ -113,8 +120,10 @@ describe("visibleConversation", () => {
       stable_prefix_words: state.speakers[speaker]?.length ?? 0,
       appended: words,
       open_word: "",
-      audio_end_s: 0,
+      audio_end_s: state.audioEnd + 3,
     });
+  const shown = (blocks: ConversationBlock[]) =>
+    blocks.flatMap((block) => block.items);
 
   const conversationState = () => {
     let state = say(emptyTranscript(), "speaker_0", ["a", "b", "c"]);
@@ -127,14 +136,16 @@ describe("visibleConversation", () => {
     const visible = visibleConversation(state, 7);
 
     expect(visible.trimmed).toBe(false);
-    expect(visible.items).toEqual(conversation(state));
+    expect(visible.blocks).toEqual(conversation(state));
   });
 
   it("keeps the tail of the turns under the budget", () => {
     const visible = visibleConversation(conversationState(), 4);
 
     expect(visible.trimmed).toBe(true);
-    expect(visible.items.map((item) => [item.speaker, item.words])).toEqual([
+    expect(
+      shown(visible.blocks).map((item) => [item.speaker, item.words]),
+    ).toEqual([
       ["speaker_1", ["d", "e"]],
       ["speaker_0", ["f", "g"]],
     ]);
@@ -146,7 +157,7 @@ describe("visibleConversation", () => {
     const visible = visibleConversation(state, 4);
 
     expect(visible.trimmed).toBe(true);
-    expect(visible.items[0]?.words).toEqual(["c", "d", "e", "f"]);
+    expect(shown(visible.blocks)[0]?.words).toEqual(["c", "d", "e", "f"]);
   });
 });
 
@@ -205,13 +216,14 @@ describe("append cost", () => {
       );
 
     expect(state.speakers.speaker_0?.committed).toEqual(expected);
-    expect(conversation(state).flatMap((item) => item.words)).toEqual(expected);
+    expect(items(state).flatMap((item) => item.words)).toEqual(expected);
   });
 });
 
 // #165: the conversation reads in the order it was spoken, and a final never
 // rewrites words a reader has already seen.
 describe("conversation order", () => {
+  // Turns seconds apart: an ordinary exchange, not people talking at once.
   const exchange = () => {
     let state = applyPartial(
       emptyTranscript(),
@@ -219,7 +231,12 @@ describe("conversation order", () => {
     );
     state = applyPartial(
       state,
-      partial({ speaker: "speaker_1", appended: ["hello"], open_word: "ho" }),
+      partial({
+        speaker: "speaker_1",
+        appended: ["hello"],
+        open_word: "ho",
+        audio_end_s: 3,
+      }),
     );
     return applyPartial(
       state,
@@ -228,14 +245,18 @@ describe("conversation order", () => {
         stable_prefix_words: 2,
         appended: ["how", "are"],
         open_word: "yo",
+        audio_end_s: 6,
       }),
     );
   };
 
   it("keeps turns in arrival order and puts the in-flight word on the latest", () => {
-    const items = conversation(exchange());
     expect(
-      items.map((item) => [item.speaker, item.words, item.openWord]),
+      items(exchange()).map((item) => [
+        item.speaker,
+        item.words,
+        item.openWord,
+      ]),
     ).toEqual([
       ["speaker_0", ["hi", "there"], ""],
       ["speaker_1", ["hello"], "ho"],
@@ -275,7 +296,7 @@ describe("conversation order", () => {
       ["speaker_0", "high there"],
       ["speaker_1", "hello"],
     ]);
-    expect(conversation(after)[0]?.corrected).toBe(true);
+    expect(items(after)[0]?.corrected).toBe(true);
   });
 
   // What decides whether leaving the page would lose something (#187): a word
@@ -299,11 +320,16 @@ describe("conversation order", () => {
     );
     expect(conversation(state)).toEqual([
       {
-        speaker: "speaker_0",
-        words: [],
-        openWord: "wh",
-        gap: false,
-        corrected: false,
+        overlap: false,
+        items: [
+          {
+            speaker: "speaker_0",
+            words: [],
+            openWord: "wh",
+            gap: false,
+            corrected: false,
+          },
+        ],
       },
     ]);
   });

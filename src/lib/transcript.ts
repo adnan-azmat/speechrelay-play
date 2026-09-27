@@ -122,12 +122,24 @@ export class SpeakerTranscript {
   }
 }
 
-/** A run of one speaker's committed words, `[start, end)`, in arrival order. */
-export type Turn = { speaker: string; start: number; end: number };
+/**
+ * A run of one speaker's committed words, `[start, end)`, in arrival order.
+ * `from` and `to` are the session audio positions (`audio_end_s`) of the
+ * partials that started and last extended it.
+ */
+export type Turn = {
+  speaker: string;
+  start: number;
+  end: number;
+  from: number;
+  to: number;
+};
 
 export type TranscriptState = {
   speakers: Record<string, SpeakerTranscript>;
   turns: Turn[];
+  /** The latest `audio_end_s` seen; a final's missing tail is placed here. */
+  audioEnd: number;
 };
 
 export type PartialTranscript = {
@@ -144,6 +156,7 @@ export type FinalTranscript = { speaker: string; text: string };
 export const emptyTranscript = (): TranscriptState => ({
   speakers: {},
   turns: [],
+  audioEnd: 0,
 });
 
 const emptySpeaker = (): SpeakerTranscript =>
@@ -163,12 +176,13 @@ function withWords(
   speaker: string,
   start: number,
   end: number,
+  at: number,
 ): Turn[] {
   if (end <= start) return turns;
   const last = turns.at(-1);
   if (last?.speaker === speaker && last.end === start)
-    return [...turns.slice(0, -1), { ...last, end }];
-  return [...turns, { speaker, start, end }];
+    return [...turns.slice(0, -1), { ...last, end, to: at }];
+  return [...turns, { speaker, start, end, from: at, to: at }];
 }
 
 export function applyPartial(
@@ -179,9 +193,15 @@ export function applyPartial(
   const prior = state.speakers[event.speaker] ?? emptySpeaker();
   if (event.revision <= prior.revision || prior.gap) return state;
 
+  // A partial without a usable position is placed at the latest one seen.
+  const at = Number.isFinite(event.audio_end_s)
+    ? event.audio_end_s
+    : state.audioEnd;
+  const audioEnd = Math.max(state.audioEnd, at);
   if (event.stable_prefix_words !== prior.length)
     return {
       ...state,
+      audioEnd,
       speakers: {
         ...state.speakers,
         [event.speaker]: prior.withGap(event.revision),
@@ -196,7 +216,8 @@ export function applyPartial(
       ...state.speakers,
       [event.speaker]: next,
     },
-    turns: withWords(state.turns, event.speaker, prior.length, next.length),
+    turns: withWords(state.turns, event.speaker, prior.length, next.length, at),
+    audioEnd,
   };
 }
 
@@ -238,7 +259,14 @@ export function applyFinal(
         corrected: prior.corrected || !agrees,
       }),
     },
-    turns: withWords(turns, event.speaker, covered, words.length),
+    turns: withWords(
+      turns,
+      event.speaker,
+      covered,
+      words.length,
+      state.audioEnd,
+    ),
+    audioEnd: state.audioEnd,
   };
 }
 
@@ -258,9 +286,68 @@ export type ConversationItem = {
   corrected: boolean;
 };
 
+/**
+ * One step of the conversation: a single speaker's turn, or, while two or
+ * more people talk at once, one lane per speaker (owner, #252). Lanes are in
+ * the order their speakers first spoke in the stretch; nothing is merged or
+ * reordered within a speaker.
+ */
+export type ConversationBlock = {
+  overlap: boolean;
+  items: ConversationItem[];
+};
+
+// Interface choices, not measurements (#252). HEAT4 publishes committed words
+// in batches per speaker, one batch per 0.64 s of audio in the saved traces,
+// so overlapping speakers alternate into one-word turns. Turns that follow
+// each other within just over two such steps belong to one stretch; a stretch
+// is shown as lanes only when a speaker comes back after someone else spoke,
+// which a plain exchange of turns never does. A turn of fifteen or more words
+// is a turn of its own even inside a busy stretch, so a long answer followed
+// by a quick reply is not read as overlap. On the two saved sessions this
+// leaves at most one one-word turn outside the lanes.
+export const OVERLAP_GAP_S = 1.3;
+export const SOLO_TURN_WORDS = 15;
+
+function interleaved(run: readonly Turn[]): boolean {
+  const earlier = new Set<string>();
+  for (let index = 2; index < run.length; index++) {
+    earlier.add(run[index - 2]!.speaker);
+    const speaker = run[index]!.speaker;
+    if (speaker !== run[index - 1]!.speaker && earlier.has(speaker))
+      return true;
+  }
+  return false;
+}
+
+/** Turns grouped into single turns and overlapping stretches, in order. */
+export function groupTurns(
+  turns: readonly Turn[],
+): { overlap: boolean; turns: Turn[] }[] {
+  const groups: { overlap: boolean; turns: Turn[] }[] = [];
+  let run: Turn[] = [];
+  const flush = () => {
+    if (interleaved(run)) groups.push({ overlap: true, turns: run });
+    else for (const turn of run) groups.push({ overlap: false, turns: [turn] });
+    run = [];
+  };
+  for (const turn of turns) {
+    const solo = turn.end - turn.start >= SOLO_TURN_WORDS;
+    const last = run.at(-1);
+    if (last && (solo || turn.from - last.to > OVERLAP_GAP_S)) flush();
+    if (solo) groups.push({ overlap: false, turns: [turn] });
+    else run.push(turn);
+  }
+  flush();
+  return groups;
+}
+
 // A turn object is replaced only when that turn changes, so its words can be
-// read once and reused by React's memoised lane (#142).
+// read once and reused by React's memoised lane (#142). A lane is keyed on
+// its speaker's last turn in the stretch and reused while its turns are the
+// same objects.
 const wordsByTurn = new WeakMap<Turn, string[]>();
+const wordsByLane = new WeakMap<Turn, { turns: Turn[]; words: string[] }>();
 
 function turnWords(state: TranscriptState, turn: Turn): string[] {
   let words = wordsByTurn.get(turn);
@@ -271,37 +358,68 @@ function turnWords(state: TranscriptState, turn: Turn): string[] {
   return words;
 }
 
-/**
- * The transcript as a reader follows it: turns in order, with each speaker's
- * in-flight word and notes on that speaker's latest turn. A speaker with notes
- * or an in-flight word but no settled words yet gets an item at the end.
- */
-export function conversation(state: TranscriptState): ConversationItem[] {
-  const items: ConversationItem[] = state.turns.map((turn) => ({
-    speaker: turn.speaker,
-    words: turnWords(state, turn),
-    openWord: "",
-    gap: false,
-    corrected: false,
-  }));
+function laneWords(state: TranscriptState, turns: Turn[]): string[] {
+  if (turns.length === 1) return turnWords(state, turns[0]!);
+  const cached = wordsByLane.get(turns.at(-1)!);
+  if (
+    cached?.turns.length === turns.length &&
+    cached.turns.every((turn, index) => turn === turns[index])
+  )
+    return cached.words;
+  const words = turns.flatMap((turn) => turnWords(state, turn));
+  wordsByLane.set(turns.at(-1)!, { turns, words });
+  return words;
+}
+
+const item = (speaker: string, words: string[]): ConversationItem => ({
+  speaker,
+  words,
+  openWord: "",
+  gap: false,
+  corrected: false,
+});
+
+function blocksOf(
+  state: TranscriptState,
+  turns: readonly Turn[],
+): ConversationBlock[] {
+  const blocks = groupTurns(turns).map(({ overlap, turns }) => {
+    if (!overlap)
+      return {
+        overlap,
+        items: [item(turns[0]!.speaker, turnWords(state, turns[0]!))],
+      };
+    const lanes = new Map<string, Turn[]>();
+    for (const turn of turns)
+      lanes.set(turn.speaker, [...(lanes.get(turn.speaker) ?? []), turn]);
+    return {
+      overlap,
+      items: [...lanes].map(([speaker, own]) =>
+        item(speaker, laneWords(state, own)),
+      ),
+    };
+  });
+  // Each speaker's in-flight word and notes go on that speaker's latest item;
+  // a speaker with none yet gets a turn at the end.
   for (const [speaker, entry] of Object.entries(state.speakers)) {
     if (!entry.openWord && !entry.gap && !entry.corrected) continue;
-    let latest = items.findLast((item) => item.speaker === speaker);
+    let latest = blocks
+      .findLast((block) => block.items.some((each) => each.speaker === speaker))
+      ?.items.find((each) => each.speaker === speaker);
     if (!latest) {
-      latest = {
-        speaker,
-        words: [],
-        openWord: "",
-        gap: false,
-        corrected: false,
-      };
-      items.push(latest);
+      latest = item(speaker, []);
+      blocks.push({ overlap: false, items: [latest] });
     }
     latest.openWord = entry.openWord;
     latest.gap = entry.gap;
     latest.corrected = entry.corrected;
   }
-  return items;
+  return blocks;
+}
+
+/** The whole transcript as a reader follows it, for copy and download. */
+export function conversation(state: TranscriptState): ConversationBlock[] {
+  return blocksOf(state, state.turns);
 }
 
 // Enough words to fill several screens. A long session keeps only this tail in
@@ -310,65 +428,32 @@ export const MAX_VISIBLE_WORDS = 1500;
 
 /**
  * The tail of the conversation that fits under a word budget, with the first
- * shown item cut to the budget when a single turn is longer than it. Only the
+ * shown turn cut to the budget when a single turn is longer than it. Only the
  * words actually shown are read, so a long turn is not materialised to discard
- * most of it. `trimmed` says whether anything was left out.
+ * most of it. `trimmed` says whether anything was left out. The stretch at the
+ * cut is grouped from the turns shown, so it can differ from the full export.
  */
 export function visibleConversation(
   state: TranscriptState,
   maxWords = MAX_VISIBLE_WORDS,
-): { items: ConversationItem[]; trimmed: boolean } {
-  const items: ConversationItem[] = [];
+): { blocks: ConversationBlock[]; trimmed: boolean } {
   let first = state.turns.length;
   let words = 0;
-  let trimmed = false;
+  let cut: Turn | undefined;
   while (first > 0) {
     const turn = state.turns[first - 1]!;
     const length = turn.end - turn.start;
     if (words + length > maxWords) {
       const keep = maxWords - words;
-      if (keep > 0) {
-        items.push({
-          speaker: turn.speaker,
-          words: state.speakers[turn.speaker]!.range(turn.end - keep, turn.end),
-          openWord: "",
-          gap: false,
-          corrected: false,
-        });
-        first -= 1;
-      }
-      trimmed = true;
+      if (keep > 0) cut = { ...turn, start: turn.end - keep };
       break;
     }
-    items.push({
-      speaker: turn.speaker,
-      words: turnWords(state, turn),
-      openWord: "",
-      gap: false,
-      corrected: false,
-    });
     words += length;
     first -= 1;
   }
-  items.reverse();
-  for (const [speaker, entry] of Object.entries(state.speakers)) {
-    if (!entry.openWord && !entry.gap && !entry.corrected) continue;
-    let latest = items.findLast((item) => item.speaker === speaker);
-    if (!latest) {
-      latest = {
-        speaker,
-        words: [],
-        openWord: "",
-        gap: false,
-        corrected: false,
-      };
-      items.push(latest);
-    }
-    latest.openWord = entry.openWord;
-    latest.gap = entry.gap;
-    latest.corrected = entry.corrected;
-  }
-  return { items, trimmed: trimmed || first > 0 };
+  const shown = state.turns.slice(first);
+  const turns = cut ? [cut, ...shown] : shown;
+  return { blocks: blocksOf(state, turns), trimmed: first > 0 };
 }
 
 /** Recent client-observed audio lead over a partial's processed audio position. */

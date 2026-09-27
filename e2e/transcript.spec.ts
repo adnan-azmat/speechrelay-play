@@ -20,6 +20,8 @@ async function speak(page: Page, turns: number) {
         stable_prefix_words: counts[slot]! * words.length,
         appended: words,
         open_word: "",
+        // Seconds apart: alternating turns, not people talking at once (#252).
+        audio_end_s: turn * 3,
       });
       counts[slot]! += 1;
     }

@@ -16,6 +16,7 @@ import {
   OPEN_DASHBOARD,
   VIEW_IN_HISTORY,
   OPEN_WORD_NOTE,
+  OVERLAP_LABEL,
   PHASE_STATUS,
   REFUSED_RETRY_STOPPED,
   RESULT_COPY_UNAVAILABLE,
@@ -883,15 +884,16 @@ describe("playground recovery", () => {
       ["speaker_0", 2, 2, ["again"], "friend"],
       ["speaker_1", 2, 5, ["lost"], ""],
     ] as const;
+    // Seconds apart, so these are ordinary turns rather than overlap.
     const state = events.reduce(
-      (current, [speaker, revision, stable, appended, open]) =>
+      (current, [speaker, revision, stable, appended, open], index) =>
         applyPartial(current, {
           speaker,
           revision,
           stable_prefix_words: stable,
           appended: [...appended],
           open_word: open,
-          audio_end_s: 0,
+          audio_end_s: index * 3,
         }),
       emptyTranscript(),
     );
@@ -900,6 +902,32 @@ describe("playground recovery", () => {
       "Speaker 1\nhello there\n\n" +
         `Speaker 2\nsecond\n${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}\n\n` +
         `Speaker 1\nagain friend ${OPEN_WORD_NOTE}`,
+    );
+  });
+
+  // #252: people talking at once export as one headed stretch, each speaker's
+  // words together in the order the screen shows the lanes.
+  it("serialises a stretch of overlap as labelled lanes", () => {
+    const events = [
+      ["speaker_0", 1, 0, ["one"]],
+      ["speaker_1", 1, 0, ["two"]],
+      ["speaker_0", 2, 1, ["three"]],
+    ] as const;
+    const state = events.reduce(
+      (current, [speaker, revision, stable, appended], index) =>
+        applyPartial(current, {
+          speaker,
+          revision,
+          stable_prefix_words: stable,
+          appended: [...appended],
+          open_word: "",
+          audio_end_s: index * 0.64,
+        }),
+      emptyTranscript(),
+    );
+
+    expect(serializeTranscript(state, "")).toBe(
+      `${OVERLAP_LABEL}:\nSpeaker 1\none three\nSpeaker 2\ntwo`,
     );
   });
 
@@ -938,6 +966,8 @@ describe("playground recovery", () => {
     const text = serializeTranscript(state, "");
     expect(text).toContain("w0 ");
     expect(text.endsWith("w1999")).toBe(true);
-    expect(visibleConversation(state).items[0]?.words[0]).not.toBe("w0");
+    expect(visibleConversation(state).blocks[0]?.items[0]?.words[0]).not.toBe(
+      "w0",
+    );
   });
 });

@@ -307,8 +307,39 @@
   animation: arrive 180ms ease-out;
 }
 
-.turn + .turn {
+.turn + .turn,
+.turn + .overlap,
+.overlap + .turn,
+.overlap + .overlap {
   margin-top: var(--space-2);
+}
+
+/* People talking at once: one lane per speaker, side by side where the
+   column allows and stacked where it does not, between two rules so the
+   stretch reads as one moment of the conversation. */
+.overlap {
+  padding: var(--space-2) 0;
+  border-block: 1px solid var(--color-border);
+}
+
+.overlapLabel {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The grid gap spaces the lanes; the turn-to-turn margin would misalign them. */
+.lanes .turn + .turn {
+  margin-top: 0;
 }
 
 .turn h3 {
