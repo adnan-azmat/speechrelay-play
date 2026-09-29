@@ -4,6 +4,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PLAYGROUND_MAX_SPEAKERS } from "@/lib/session";
 import { terminalMessage } from "@/lib/messages";
+import {
+  applyFinal,
+  applyPartial,
+  emptyTranscript,
+  type FinalTranscript,
+  type PartialTranscript,
+} from "@/lib/transcript";
 
 const root = join(process.cwd(), "contracts", "v1");
 const bytes = readFileSync(join(root, "speechrelay-contracts.json"));
@@ -14,6 +21,8 @@ const fixture = JSON.parse(bytes.toString()) as {
     public_error_codes: string[];
     quota_outcomes: Array<Record<string, unknown>>;
     playground_entitlement_policy: Record<string, unknown>;
+    stored_transcript_source: Array<{ type: string }>;
+    stored_transcript_lines: string[];
   };
 };
 const metadata = JSON.parse(
@@ -98,6 +107,35 @@ describe("pinned supplier contract", () => {
     expect(() =>
       assertPlaygroundEntitlementPolicy(withoutIssuedScopes),
     ).toThrow();
+  });
+
+  it("builds the same turns the worker stores from the same events (#268)", () => {
+    let state = emptyTranscript();
+    for (const event of fixture.examples.stored_transcript_source)
+      state =
+        event.type === "transcript.partial"
+          ? applyPartial(state, event as unknown as PartialTranscript)
+          : applyFinal(state, event as unknown as FinalTranscript);
+    const stored = fixture.examples.stored_transcript_lines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.type === "transcript.turn")
+      .map(({ speaker, text, start_s, end_s }) => ({
+        speaker,
+        text,
+        start_s,
+        end_s,
+      }));
+    expect(stored.length).toBeGreaterThan(2);
+    expect(
+      state.turns.map((turn) => ({
+        speaker: turn.speaker,
+        text: state.speakers[turn.speaker]!.range(turn.start, turn.end).join(
+          " ",
+        ),
+        start_s: turn.from,
+        end_s: turn.to,
+      })),
+    ).toEqual(stored);
   });
 
   it("rejects event enums and entitlement drift in memory", () => {
