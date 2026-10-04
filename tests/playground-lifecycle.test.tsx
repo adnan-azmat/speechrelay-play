@@ -523,3 +523,82 @@ describe("startup cancellation", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+// #284: Finish ends the stream only from the worklet's flush acknowledgement.
+// If that never comes, the timeout must release the microphone too, not only
+// the socket, and nothing arriving late may change what the page then says.
+describe("the finish timeout", () => {
+  it("releases capture when the flush is never acknowledged", async () => {
+    vi.useFakeTimers();
+    const stop = vi.fn();
+    const close = vi.fn(async () => undefined);
+    const port = {
+      onmessage: null as ((event: { data: unknown }) => void) | null,
+      postMessage: vi.fn(),
+    };
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: async () => ({ getTracks: () => [{ stop }] }),
+      },
+    });
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        sampleRate = 16_000;
+        destination = {};
+        audioWorklet = { addModule: async () => undefined };
+        createMediaStreamSource() {
+          return { connect: () => undefined, disconnect: () => undefined };
+        }
+        close = close;
+      },
+    );
+    vi.stubGlobal(
+      "AudioWorkletNode",
+      class {
+        port = port;
+        connect() {}
+        disconnect() {}
+      },
+    );
+    await startSession();
+    const { handlers, dispose } = sessions[0]!;
+    handlers.onEvent({ type: "session.accepted" });
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "kept words",
+    } as unknown as { type: string });
+    const onmessage = port.onmessage!;
+    hooks.cursor = 0;
+    await findButton(Playground(), "Finish session")?.props?.onClick?.();
+    expect(port.postMessage).toHaveBeenCalledWith({ flush: true });
+    expect(stop).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(hooks.values[0]).toBe("unconfirmed");
+    expect(dispose).toHaveBeenCalled();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(port.onmessage).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // A late acknowledgement, word, completion or close changes nothing.
+    onmessage({ data: { flushed: true } });
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_1",
+      text: "late words",
+    } as unknown as { type: string });
+    handlers.onEvent({ type: "session.completed" });
+    handlers.onClose({ code: 1006 } as CloseEvent);
+    expect(hooks.values[0]).toBe("unconfirmed");
+    hooks.cursor = 0;
+    const page = JSON.stringify(Playground(), (_key, value) =>
+      typeof value === "function" ? undefined : value,
+    );
+    expect(page).toContain('"words":["kept","words"]');
+    expect(page).not.toContain('"late"');
+  });
+});

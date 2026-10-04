@@ -926,9 +926,12 @@ export default function Playground({
       if (terminalRef.current || refusedRef.current) return;
       // The socket is still open and simply silent, so drop it: a
       // `session.completed` arriving later would contradict what the page has
-      // just told the visitor.
+      // just told the visitor. The worklet may never have acknowledged the
+      // flush either, and that acknowledgement is what normally releases the
+      // microphone, so release it here; the new generation also turns away a
+      // late acknowledgement (#284).
       terminalRef.current = true;
-      sessionRef.current?.dispose();
+      cancelStartup();
       setPhase("unconfirmed");
       setMessage("");
     }, FINISH_TIMEOUT_MS);

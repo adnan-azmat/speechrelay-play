@@ -42,6 +42,67 @@ test("ends the session when the final transcript never arrives", async ({
   assertNoUnexpectedApiRequests();
 });
 
+// #284: Chromium's real worklet answers the flush, which is what normally
+// releases the microphone. With the flush request swallowed, the timeout alone
+// must stop the tracks and close the audio context.
+test("releases the microphone when the flush is never acknowledged", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (
+      this: MessagePort,
+      ...args: Parameters<MessagePort["postMessage"]>
+    ) {
+      if ((args[0] as { flush?: boolean } | null)?.flush) return;
+      return post.apply(this, args);
+    } as MessagePort["postMessage"];
+    const contexts: AudioContext[] = [];
+    (window as unknown as { __contexts: AudioContext[] }).__contexts = contexts;
+    const Native = window.AudioContext;
+    window.AudioContext = class extends Native {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        contexts.push(this);
+      }
+    };
+  });
+  await page.clock.install();
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await seedTranscript(page);
+  const capture = () =>
+    page.evaluate(() => ({
+      tracks: window.__playwrightTracks.map((track) => track.readyState),
+      contexts: (
+        window as unknown as { __contexts: AudioContext[] }
+      ).__contexts.map((context) => context.state),
+      ended: window.__playwrightSockets[0]!.sent.some((frame) =>
+        frame.value?.includes('"stream.end"'),
+      ),
+    }));
+
+  await page.getByRole("button", { name: "Finish session" }).click();
+  await page.clock.fastForward(20_000);
+  expect(await capture()).toEqual({
+    tracks: ["live"],
+    contexts: ["running"],
+    ended: false,
+  });
+
+  await page.clock.fastForward(15_000);
+  await expect(
+    page.getByRole("heading", { name: FINISH_TIMEOUT_TITLE }),
+  ).toBeFocused();
+  await expect
+    .poll(capture)
+    .toEqual({ tracks: ["ended"], contexts: ["closed"], ended: false });
+  expect(await page.evaluate(() => window.__playwrightSockets[0]!.closed)).toBe(
+    true,
+  );
+  await expect(page.getByText("alpha transcript words")).toBeVisible();
+  assertNoUnexpectedApiRequests();
+});
+
 test("keeps its ordinary ending when the final transcript arrives", async ({
   page,
 }) => {
