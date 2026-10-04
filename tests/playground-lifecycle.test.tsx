@@ -302,6 +302,113 @@ describe("the unsaved-transcript guard", () => {
 
     expect(runLeaveGuard()).toBeUndefined();
   });
+
+  // #290: an export acknowledges the text it exported, not the session.
+  describe("after an early export", () => {
+    const say = (speaker: string, text: string) =>
+      sessions[0]!.handlers.onEvent({
+        type: "transcript.final",
+        speaker,
+        text,
+      } as unknown as { type: string });
+    const copy = () => {
+      hooks.cursor = 0;
+      return findButton(
+        Playground(),
+        COPY_TRANSCRIPT_SO_FAR,
+      )?.props?.onClick?.();
+    };
+
+    beforeEach(async () => {
+      await startSession();
+      sessions[0]!.handlers.onEvent({ type: "session.accepted" });
+      say("speaker_0", "first words");
+    });
+
+    it("comes back when later words arrive, and goes with the next export", async () => {
+      await copy();
+      expect(runLeaveGuard()).toBeUndefined();
+
+      say("speaker_1", "later uncopied words");
+      expect(runLeaveGuard()).toBeTypeOf("function");
+
+      await copy();
+      expect(runLeaveGuard()).toBeUndefined();
+    });
+
+    it("comes back when the export's completeness changes", async () => {
+      await copy();
+      sessions[0]!.handlers.onEvent({ type: "session.completed" });
+
+      expect(runLeaveGuard()).toBeTypeOf("function");
+    });
+
+    it("stays when a copy fails", async () => {
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        clipboard: { writeText: async () => Promise.reject(new Error("no")) },
+      });
+      await copy();
+
+      expect(runLeaveGuard()).toBeTypeOf("function");
+    });
+
+    it("lets a slow copy acknowledge only the text it captured", async () => {
+      let done!: () => void;
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        clipboard: {
+          writeText: () =>
+            new Promise<void>((resolve) => {
+              done = resolve;
+            }),
+        },
+      });
+      const pending = copy();
+      say("speaker_1", "words during the copy");
+      done();
+      await pending;
+
+      expect(runLeaveGuard()).toBeTypeOf("function");
+    });
+
+    it("ignores a copy that finishes after the transcript was cleared", async () => {
+      let done!: () => void;
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        clipboard: {
+          writeText: () =>
+            new Promise<void>((resolve) => {
+              done = resolve;
+            }),
+        },
+      });
+      const pending = copy();
+      hooks.cursor = 0;
+      findButton(
+        Playground(),
+        "Stop without final transcript",
+      )?.props?.onClick?.();
+      hooks.cursor = 0;
+      findButton(
+        Playground(),
+        "Clear transcript and start over",
+      )?.props?.onClick?.();
+      await startSession();
+      sessions[1]!.handlers.onEvent({ type: "session.accepted" });
+      sessions[1]!.handlers.onEvent({
+        type: "transcript.final",
+        speaker: "speaker_0",
+        text: "first words",
+      } as unknown as { type: string });
+      done();
+      await pending;
+
+      expect(runLeaveGuard()).toBeTypeOf("function");
+      hooks.cursor = 0;
+      expect(JSON.stringify(Playground())).not.toContain("Transcript copied.");
+    });
+  });
 });
 
 describe("startup cancellation", () => {

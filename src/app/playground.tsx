@@ -268,8 +268,12 @@ export default function Playground({
   const followRef = useRef(true);
   const [following, setFollowing] = useState(true);
   // Copy and download are the only ways a transcript outlives this tab, so the
-  // page warns before leaving until one of them has been used (#187).
-  const [exported, setExported] = useState(false);
+  // page warns before leaving until one of them has been used (#187). It keeps
+  // the text that was exported, not just that an export happened: a copy
+  // taken while recording does not cover the words that came after (#290).
+  const [exportedText, setExportedText] = useState<string | undefined>(
+    undefined,
+  );
   // True when this session's grant asked the worker to keep a copy in the
   // account (#107). Only then is the tab not the only copy.
   const [recorded, setRecorded] = useState(false);
@@ -313,6 +317,9 @@ export default function Playground({
   // The session was finished because the microphone stopped, not by the
   // visitor (#306).
   const [inputEnded, setInputEnded] = useState(false);
+  // Moves on every Clear, so a clipboard write that finishes afterwards does
+  // not report or acknowledge an export for the new transcript (#290).
+  const exportEpochRef = useRef(0);
 
   const clearStartupTimer = () => {
     clearTimeout(startupTimerRef.current);
@@ -495,17 +502,6 @@ export default function Playground({
     const view = conversationRef.current;
     if (view && followRef.current) view.scrollTop = view.scrollHeight;
   }, [transcript]);
-
-  // An unrecorded transcript exists only in this tab, and a reload or a
-  // closed tab destroys it. Until it has been copied or downloaded, the
-  // browser's own leave prompt is the last chance to keep it (#187).
-  const unsaved = !recorded && !exported && hasText(transcript);
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
 
   const handleEvent = (event: SessionEvent) => {
     if (event.type === "session.accepted") {
@@ -1013,7 +1009,8 @@ export default function Playground({
     cancelStartup();
     const generation = generationRef.current;
     setStream({ transcript: emptyTranscript() });
-    setExported(false);
+    setExportedText(undefined);
+    exportEpochRef.current += 1;
     setRecorded(false);
     followRef.current = true;
     setFollowing(true);
@@ -1081,12 +1078,18 @@ export default function Playground({
   const { blocks: visibleBlocks, trimmed: transcriptTrimmed } =
     visibleConversation(transcript);
   const copyTranscript = async () => {
+    // The text and the transcript it belongs to are fixed now: words that
+    // arrive while the clipboard write is pending were not copied (#290).
+    const text = transcriptText();
+    const epoch = exportEpochRef.current;
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
-      await navigator.clipboard.writeText(transcriptText());
-      setExported(true);
+      await navigator.clipboard.writeText(text);
+      if (epoch !== exportEpochRef.current) return;
+      setExportedText(text);
       setResultNote({ text: RESULT_COPIED, failed: false });
     } catch {
+      if (epoch !== exportEpochRef.current) return;
       setResultNote({ text: RESULT_COPY_UNAVAILABLE, failed: true });
     }
   };
@@ -1108,15 +1111,14 @@ export default function Playground({
       setResultNote({ text: RESULT_DOWNLOAD_UNAVAILABLE, failed: true });
       return;
     }
-    const url = URL.createObjectURL(
-      new Blob([transcriptText()], { type: "text/plain" }),
-    );
+    const text = transcriptText();
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "speechrelay-transcript.txt";
     link.click();
     URL.revokeObjectURL(url);
-    setExported(true);
+    setExportedText(text);
     setResultNote({ text: RESULT_DOWNLOAD_STARTED, failed: false });
   };
 
@@ -1137,6 +1139,22 @@ export default function Playground({
     : endedEarly
       ? "ended early"
       : "confirmed";
+
+  // An unrecorded transcript exists only in this tab, and a reload or a
+  // closed tab destroys it. Until its current text has been copied or
+  // downloaded, the browser's own leave prompt is the last chance to keep it
+  // (#187, #290). The comparison serialises the whole transcript, so it runs
+  // only once something has been exported, not on every word before that.
+  const unsaved =
+    !recorded &&
+    hasText(transcript) &&
+    (exportedText === undefined || exportedText !== transcriptText());
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
 
   // The server shell in page.tsx renders the static copy and the layout's one
   // <main>; this island renders only the states that change (#119, #151).

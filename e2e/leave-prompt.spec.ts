@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openPlayground, seedTranscript } from "./fixtures";
+import { TRANSCRIPT_NOT_SAVED } from "../src/lib/messages";
 
 // #187: the prompt itself, not just the listener. Chromium raises a
 // beforeunload dialog only after a user gesture, which seedTranscript's
@@ -58,3 +59,57 @@ for (const exportAction of [
     expect(prompts).toEqual([]);
   });
 }
+
+// #290: an export covers the text it exported. Words that arrive after a
+// download taken while recording bring the prompt back, and so does the
+// Finish that turns "so far" into the confirmed transcript. Driven from the
+// keyboard throughout.
+test("asks again when the transcript changes after an early download", async ({
+  page,
+}) => {
+  await openPlayground(page);
+  await seedTranscript(page);
+  const prompts = recordLeavePrompts(page);
+  const download = async (name: RegExp) => {
+    const done = page.waitForEvent("download");
+    await page.getByRole("button", { name }).focus();
+    await page.keyboard.press("Enter");
+    await done;
+  };
+
+  await download(/^Download transcript so far$/);
+  await expect(page.getByText(TRANSCRIPT_NOT_SAVED)).toHaveCount(0);
+
+  await page.evaluate(() =>
+    window.__driveSocket({
+      type: "transcript.final",
+      speaker: "speaker_1",
+      text: "later uncopied words",
+    }),
+  );
+  await expect(page.getByText(TRANSCRIPT_NOT_SAVED)).toBeVisible();
+  const header = page.getByRole("banner").getByRole("link", {
+    name: "SpeechRelay",
+  });
+  await header.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => prompts).toEqual(["beforeunload"]);
+  await expect(page.getByText("later uncopied words")).toBeVisible();
+
+  await download(/^Download transcript so far$/);
+  await expect(page.getByText(TRANSCRIPT_NOT_SAVED)).toHaveCount(0);
+  await page.getByRole("button", { name: "Finish session" }).focus();
+  await page.keyboard.press("Enter");
+  await page.evaluate(() =>
+    window.__driveSocket({ type: "session.completed" }),
+  );
+  await expect(
+    page.getByRole("heading", { name: "Session complete" }),
+  ).toBeFocused();
+  await expect(page.getByText(TRANSCRIPT_NOT_SAVED)).toBeVisible();
+
+  await download(/^Download transcript$/);
+  await expect(page.getByText(TRANSCRIPT_NOT_SAVED)).toHaveCount(0);
+  await page.reload();
+  expect(prompts).toEqual(["beforeunload"]);
+});
