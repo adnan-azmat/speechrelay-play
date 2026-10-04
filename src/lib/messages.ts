@@ -34,6 +34,9 @@ export const HOW_IT_WORKS_STEPS = [
 // Keep in step with the privacy policy and the docs' retention page (#107).
 export const HOW_IT_WORKS_AUDIO =
   "Your audio is sent to SpeechRelay to transcribe it. The audio and transcript are kept in your account for 30 days unless you choose a different period or turn storage off in your dashboard, where you can also delete them at any time. Tell anyone else you record.";
+// The service transcribes English only (DECISIONS 2026-09-25, docs Limits);
+// the Prepare view says so before Start, signed in or out (#309).
+export const LANGUAGE_NOTE = "Speech is transcribed in English only.";
 export const AVAILABILITY_NOTE =
   "The playground has limited availability, so a session may be refused.";
 

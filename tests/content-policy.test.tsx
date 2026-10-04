@@ -12,6 +12,7 @@ import {
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_TITLE,
   HOW_IT_WORKS_AUDIO,
+  LANGUAGE_NOTE,
 } from "@/lib/messages";
 import { textOf } from "./helpers/html";
 
@@ -80,6 +81,18 @@ describe("before any button press", () => {
     expect(text.indexOf(CONSENT_SPEAKERS)).toBeGreaterThanOrEqual(0);
     expect(text.indexOf(CONSENT_SPEAKERS)).toBeLessThan(startIndex);
     expect(text.indexOf(HOW_IT_WORKS_AUDIO)).toBeLessThan(startIndex);
+  });
+
+  it("states the supported language before the visitor can start (#309)", () => {
+    const text = textOf(pageHtml).replace(/\s+/g, " ");
+    expect(text).toContain(LANGUAGE_NOTE);
+    // The consent paragraph stays word for word; the language note is not in it.
+    expect(text).toContain(
+      `Sign in with Google or GitHub to start. ${CONSENT_SPEAKERS} ${HOW_IT_WORKS_AUDIO}`,
+    );
+    expect(text.indexOf(LANGUAGE_NOTE)).toBeLessThan(
+      text.indexOf("Sign in with Google or GitHub"),
+    );
   });
 
   it("puts the recorded working surface ahead of the longer explanation", () => {
