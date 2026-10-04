@@ -151,6 +151,93 @@ describe("visibleConversation", () => {
     ]);
   });
 
+  // #296: a reader who scrolled back keeps the words they are reading while
+  // new ones arrive past the budget.
+  describe("from where an earlier window began", () => {
+    const longTurn = () =>
+      say(
+        emptyTranscript(),
+        "speaker_0",
+        Array.from({ length: 6 }, (_, index) => `w${index}`),
+      );
+    const words = (blocks: ConversationBlock[]) =>
+      shown(blocks).flatMap((item) => item.words);
+
+    it("keeps a single long turn's first shown word", () => {
+      const before = visibleConversation(longTurn(), 6);
+      expect(before.start).toEqual({ speaker: "speaker_0", word: 0 });
+      const later = say(longTurn(), "speaker_0", ["w6", "w7", "w8"]);
+      expect(words(visibleConversation(later, 6).blocks)[0]).toBe("w3");
+      const paused = visibleConversation(later, 6, before.start);
+      expect(words(paused.blocks)).toEqual([
+        "w0",
+        "w1",
+        "w2",
+        "w3",
+        "w4",
+        "w5",
+      ]);
+      expect(paused.trimmed).toBe(false);
+    });
+
+    it("keeps alternating turns that the tail would evict", () => {
+      const state = conversationState();
+      const before = visibleConversation(state, 4);
+      expect(before.start).toEqual({ speaker: "speaker_1", word: 0 });
+      let later = say(state, "speaker_1", ["h", "i"]);
+      later = say(later, "speaker_0", ["j"]);
+      expect(
+        shown(visibleConversation(later, 4, before.start).blocks).map(
+          (item) => [item.speaker, item.words],
+        ),
+      ).toEqual([
+        ["speaker_1", ["d", "e"]],
+        ["speaker_0", ["f", "g"]],
+      ]);
+    });
+
+    it("leaves in-flight words out until the window reaches the end", () => {
+      const later = applyPartial(longTurn(), {
+        speaker: "speaker_0",
+        revision: 2,
+        stable_prefix_words: 6,
+        appended: ["w6"],
+        open_word: "w7",
+        audio_end_s: 9,
+      });
+      const start = { speaker: "speaker_0", word: 0 };
+      expect(shown(visibleConversation(later, 6, start).blocks)).toEqual([
+        expect.objectContaining({ openWord: "" }),
+      ]);
+      expect(
+        shown(visibleConversation(later, 7, start).blocks).at(-1)?.openWord,
+      ).toBe("w7");
+    });
+
+    it("survives an agreeing final and falls back to the tail when the start is gone", () => {
+      const final = applyFinal(longTurn(), {
+        speaker: "speaker_0",
+        text: "w0 w1 w2 w3 w4 w5 w6",
+      });
+      expect(
+        words(
+          visibleConversation(final, 6, { speaker: "speaker_0", word: 1 })
+            .blocks,
+        )[0],
+      ).toBe("w1");
+      const rewritten = applyFinal(longTurn(), {
+        speaker: "speaker_0",
+        text: "x0 x1",
+      });
+      expect(
+        words(
+          visibleConversation(rewritten, 6, { speaker: "speaker_0", word: 4 })
+            .blocks,
+        ),
+      ).toEqual(["x0", "x1"]);
+    });
+  });
+
   it("cuts a single long turn to the budget", () => {
     let state = emptyTranscript();
     state = say(state, "speaker_0", ["a", "b", "c", "d", "e", "f"]);

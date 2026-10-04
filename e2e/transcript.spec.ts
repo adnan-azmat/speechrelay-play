@@ -201,3 +201,102 @@ test("places a returning speaker's unfinished word where it was spoken", async (
   );
   assertNoUnexpectedApiRequests();
 });
+
+// #296: past the visible word limit, a reader who scrolled back keeps the
+// words they are reading, at the same place, while new words arrive; Jump to
+// latest returns to the newest words and leaves focus in the conversation.
+for (const shape of ["one long turn", "alternating turns"] as const) {
+  test(`keeps the paused reading window past the word limit: ${shape}`, async ({
+    page,
+  }) => {
+    const assertNoUnexpectedApiRequests = await openPlayground(page);
+    await startSession(page);
+    await acceptSession(page);
+    // 1500 words, then 30 more: enough to push the first turns out of a
+    // window that followed the tail.
+    const send = (from: number, count: number) =>
+      page.evaluate(
+        ({ from, count, alternate }) => {
+          const turn = alternate ? 10 : count;
+          for (let at = from; at < from + count; at += turn) {
+            const index = alternate ? at / turn : 0;
+            const speaker = `speaker_${index % 2}`;
+            const said = alternate ? Math.floor(at / turn / 2) * turn : at;
+            window.__driveSocket({
+              type: "transcript.partial",
+              speaker,
+              revision: Math.floor(at / turn) + 1,
+              stable_prefix_words: said,
+              appended: Array.from({ length: turn }, (_, i) => `w${at + i}`),
+              open_word: "",
+              audio_end_s: at,
+            });
+          }
+        },
+        { from, count, alternate: shape === "alternating turns" },
+      );
+    await send(0, 1500);
+    await expect(view(page)).toContainText("w1499");
+
+    // Where the anchor word sits relative to the top of the conversation, or
+    // undefined when it is not in the DOM.
+    const top = (anchor: string) =>
+      view(page).evaluate((element, anchor) => {
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = ` ${node.textContent} `.indexOf(` ${anchor} `);
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + anchor.length);
+          return Math.round(
+            range.getBoundingClientRect().top -
+              element.getBoundingClientRect().top,
+          );
+        }
+        return undefined;
+      }, anchor);
+    const jump = page.getByRole("button", { name: "Jump to latest words" });
+    let total = 1500;
+    for (const anchor of ["w0", "w700"]) {
+      if (await jump.isVisible()) await jump.click();
+      const offset = await top(anchor);
+      await view(page).evaluate(
+        (element, offset) => (element.scrollTop += offset - 40),
+        offset!,
+      );
+      await expect(jump).toBeVisible();
+      const before = await top(anchor);
+      expect(before).toBeDefined();
+      await send(total, 30);
+      total += 30;
+      await expect(view(page)).not.toContainText(`w${total - 1}`);
+      expect(await top(anchor)).toBe(before);
+      // The DOM stays bounded while paused.
+      const shown = (await view(page).innerText())
+        .split(/\s+/)
+        .filter((word) => /^w\d+$/.test(word));
+      expect(shown.length).toBeLessThanOrEqual(1500);
+    }
+
+    // Keyboard: scrolling with the keys keeps the window, and Jump to latest
+    // leaves focus on the conversation at the newest words.
+    const before = await top("w700");
+    await view(page).focus();
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => top("w700")).toBeLessThan(before!);
+    await expect(view(page)).not.toContainText("w1559");
+    await jump.focus();
+    await page.keyboard.press("Enter");
+    await expect(view(page)).toContainText("w1559");
+    await expect(view(page)).toBeFocused();
+    await expect(jump).toBeHidden();
+
+    const event = page.waitForEvent("download");
+    await page.getByRole("button", { name: /^Download transcript/ }).click();
+    const text = readFileSync(await (await event).path(), "utf8");
+    for (const word of ["w0", "w700", "w1559"])
+      expect(text.split(/\s+/)).toContain(word);
+    assertNoUnexpectedApiRequests();
+  });
+}

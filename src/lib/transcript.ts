@@ -426,6 +426,7 @@ const item = (speaker: string, words: string[]): ConversationItem => ({
 function blocksOf(
   state: TranscriptState,
   turns: readonly Turn[],
+  tail = true,
 ): ConversationBlock[] {
   const blocks = groupTurns(turns).map(({ overlap, turns }) => {
     if (!overlap)
@@ -443,6 +444,9 @@ function blocksOf(
       ),
     };
   });
+  // In-flight words and notes belong at the end of the conversation, so a
+  // window that stops short of it leaves them out.
+  if (!tail) return blocks;
   // Each speaker's in-flight word and notes go on that speaker's latest item;
   // a speaker with none yet gets a turn at the end.
   for (const [speaker, entry] of Object.entries(state.speakers)) {
@@ -470,22 +474,86 @@ export function conversation(state: TranscriptState): ConversationBlock[] {
 // the DOM; copy and download still read the whole transcript (#142).
 export const MAX_VISIBLE_WORDS = 1500;
 
+/** Where a window of the conversation begins: a speaker's word position. */
+export type WindowStart = { speaker: string; word: number };
+
+export type VisibleConversation = {
+  blocks: ConversationBlock[];
+  /** Whether earlier words were left out. */
+  trimmed: boolean;
+  start: WindowStart | undefined;
+};
+
+function windowOf(
+  state: TranscriptState,
+  turns: Turn[],
+  trimmed: boolean,
+  tail: boolean,
+): VisibleConversation {
+  const first = turns[0];
+  return {
+    blocks: blocksOf(state, turns, tail),
+    trimmed,
+    start: first && { speaker: first.speaker, word: first.start },
+  };
+}
+
 /**
  * The tail of the conversation that fits under a word budget, with the first
  * shown turn cut to the budget when a single turn is longer than it. Only the
  * words actually shown are read, so a long turn is not materialised to discard
- * most of it. `trimmed` says whether anything was left out. The stretch at the
- * cut is grouped from the turns shown, so it can differ from the full export.
+ * most of it. The stretch at the cut is grouped from the turns shown, so it
+ * can differ from the full export.
+ *
+ * With `from`, the window instead begins where an earlier window began and
+ * runs forward under the same budget (#296). A reader who has scrolled back
+ * keeps every word above them while new words arrive; the window reaches the
+ * newest words only while they still fit. A start that no longer exists, as
+ * after a final that rewrote the speaker's words, falls back to the tail.
  */
 export function visibleConversation(
   state: TranscriptState,
   maxWords = MAX_VISIBLE_WORDS,
-): { blocks: ConversationBlock[]; trimmed: boolean } {
-  let first = state.turns.length;
+  from?: WindowStart,
+): VisibleConversation {
+  const turns = state.turns;
+  const anchor = from
+    ? turns.findIndex(
+        (turn) =>
+          turn.speaker === from.speaker &&
+          turn.start <= from.word &&
+          (from.word < turn.end || from.word === turn.start),
+      )
+    : -1;
+  if (anchor >= 0) {
+    const shown: Turn[] = [];
+    let words = 0;
+    let index = anchor;
+    for (; index < turns.length && words < maxWords; index++) {
+      const turn = turns[index]!;
+      const start = index === anchor ? from!.word : turn.start;
+      const end = Math.min(turn.end, start + maxWords - words);
+      shown.push(
+        start === turn.start && end === turn.end
+          ? turn
+          : { ...turn, start, end },
+      );
+      words += end - start;
+      if (end < turn.end) break;
+    }
+    const tail = index >= turns.length;
+    return windowOf(
+      state,
+      shown,
+      anchor > 0 || from!.word > turns[anchor]!.start,
+      tail,
+    );
+  }
+  let first = turns.length;
   let words = 0;
   let cut: Turn | undefined;
   while (first > 0) {
-    const turn = state.turns[first - 1]!;
+    const turn = turns[first - 1]!;
     const length = turn.end - turn.start;
     if (words + length > maxWords) {
       const keep = maxWords - words;
@@ -495,9 +563,8 @@ export function visibleConversation(
     words += length;
     first -= 1;
   }
-  const shown = state.turns.slice(first);
-  const turns = cut ? [cut, ...shown] : shown;
-  return { blocks: blocksOf(state, turns), trimmed: first > 0 };
+  const shown = turns.slice(first);
+  return windowOf(state, cut ? [cut, ...shown] : shown, first > 0, true);
 }
 
 /** Recent client-observed audio lead over a partial's processed audio position. */

@@ -107,9 +107,11 @@ import {
   observedLag,
   rollingAverage,
   UNKNOWN_SPEAKER,
+  MAX_VISIBLE_WORDS,
   visibleConversation,
   type ConversationItem,
   type TranscriptState,
+  type WindowStart,
 } from "@/lib/transcript";
 import styles from "./page.module.css";
 
@@ -264,9 +266,12 @@ export default function Playground({
   );
   const conversationRef = useRef<HTMLDivElement>(null);
   // Follow new text only while the reader is at the newest line; scrolling up
-  // to reread must not be undone by the next word (#165).
+  // to reread must not be undone by the next word (#165). While they reread,
+  // the shown window stays where it began, so the words they are reading are
+  // not trimmed away as new ones arrive (#296).
   const followRef = useRef(true);
-  const [following, setFollowing] = useState(true);
+  const [paused, setPaused] = useState<WindowStart | undefined>(undefined);
+  const following = paused === undefined;
   // Copy and download are the only ways a transcript outlives this tab, so the
   // page warns before leaving until one of them has been used (#187). It keeps
   // the text that was exported, not just that an export happened: a copy
@@ -501,7 +506,7 @@ export default function Playground({
   useEffect(() => {
     const view = conversationRef.current;
     if (view && followRef.current) view.scrollTop = view.scrollHeight;
-  }, [transcript]);
+  }, [transcript, paused]);
 
   const handleEvent = (event: SessionEvent) => {
     if (event.type === "session.accepted") {
@@ -1013,7 +1018,7 @@ export default function Playground({
     exportEpochRef.current += 1;
     setRecorded(false);
     followRef.current = true;
-    setFollowing(true);
+    setPaused(undefined);
     setSpeakers({});
     setQuotaWarning("");
     setResultNote({ text: "", failed: false });
@@ -1075,8 +1080,11 @@ export default function Playground({
       : `${SESSION_LENGTH_LABEL} ${formatDuration(durationSeconds)}`;
   const transcriptText = () =>
     serializeTranscript(transcript, quotaWarning, completeness);
-  const { blocks: visibleBlocks, trimmed: transcriptTrimmed } =
-    visibleConversation(transcript);
+  const {
+    blocks: visibleBlocks,
+    trimmed: transcriptTrimmed,
+    start: windowStart,
+  } = visibleConversation(transcript, MAX_VISIBLE_WORDS, paused);
   const copyTranscript = async () => {
     // The text and the transcript it belongs to are fixed now: words that
     // arrive while the clipboard write is pending were not copied (#290).
@@ -1098,13 +1106,19 @@ export default function Playground({
     if (!view) return;
     const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 24;
     followRef.current = atEnd;
-    setFollowing(atEnd);
+    if (atEnd) setPaused(undefined);
+    else if (!paused) setPaused(windowStart);
   };
   const jumpToLatest = () => {
     const view = conversationRef.current;
-    if (view) view.scrollTop = view.scrollHeight;
+    if (view) {
+      view.scrollTop = view.scrollHeight;
+      // The button disappears once pressed; keep keyboard readers in the
+      // words rather than dropping focus to the page.
+      view.focus({ preventScroll: true });
+    }
     followRef.current = true;
-    setFollowing(true);
+    setPaused(undefined);
   };
   const downloadTranscript = () => {
     if (!URL.createObjectURL) {
