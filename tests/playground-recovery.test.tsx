@@ -5,6 +5,9 @@ import {
   DRAINED_NEXT_STEP,
   ENDED_EARLY_DETAIL,
   ENDED_EARLY_TITLE,
+  EXPORT_ENDED_EARLY,
+  EXPORT_SO_FAR,
+  EXPORT_UNCONFIRMED,
   FLEET_DOWN_TITLE,
   FLEET_DOWN_DETAIL,
   FLEET_DOWN_COUNTED,
@@ -23,9 +26,12 @@ import {
   SESSION_LENGTH_LABEL,
   SESSION_STATE_LISTENING,
   SPEAKER_STATUS_LABEL,
+  STOPPED_DETAIL,
+  STOPPED_TITLE,
   TRANSCRIPT_GAP,
   TRANSCRIPT_NOTE_PREFIX,
   TRANSCRIPT_NOT_SAVED,
+  TRANSCRIPT_UNCONFIRMED,
   microphoneFailure,
   quotaWarningMessage,
 } from "@/lib/messages";
@@ -482,8 +488,75 @@ describe("playground recovery", () => {
       await button("Stop without final transcript")?.props?.onClick?.();
       const screen = text(render());
 
-      expect(screen).toContain("Session stopped.");
+      expect(screen).toContain(STOPPED_TITLE);
+      expect(screen).toContain(STOPPED_DETAIL);
       expect(screen).not.toContain(ENDED_EARLY_TITLE);
+    });
+
+    // #297: the copied or downloaded file is read by people who never saw the
+    // page, so it carries the same answer to "is this all of it?" as the
+    // screen, in a SpeechRelay note ahead of the speech.
+    describe("what an export says about its completeness", () => {
+      async function copied(label: string) {
+        let clip = "";
+        vi.stubGlobal("navigator", {
+          ...navigator,
+          clipboard: {
+            writeText: async (value: string) => {
+              clip = value;
+            },
+          },
+        });
+        await button(label)?.props?.onClick?.();
+        return clip;
+      }
+      const speech = "Speaker 1\nearned words";
+      const note = (detail: string) =>
+        `${TRANSCRIPT_NOTE_PREFIX} ${detail}\n\n${speech}`;
+
+      it("adds nothing to a confirmed transcript", async () => {
+        const handlers = await streamWords();
+        await button("Finish session")?.props?.onClick?.();
+        handlers?.onEvent({
+          type: "session.completed",
+          reason: "end_of_stream",
+        });
+
+        expect(text(render())).toContain("Session complete");
+        expect(await copied(COPY_TRANSCRIPT)).toBe(speech);
+      });
+
+      it("says a running session's export is the transcript so far", async () => {
+        await streamWords();
+
+        expect(await copied(COPY_TRANSCRIPT_SO_FAR)).toBe(note(EXPORT_SO_FAR));
+      });
+
+      it("says a session ended early may stop mid-sentence", async () => {
+        const handlers = await streamWords();
+        handlers?.onEvent({ type: "session.completed", reason: "cancelled" });
+
+        expect(await copied(COPY_TRANSCRIPT)).toBe(note(EXPORT_ENDED_EARLY));
+      });
+
+      it.each([
+        ["the visitor stops", STOPPED_TITLE],
+        ["the connection drops", "Unable to continue"],
+      ])("marks it unconfirmed when %s", async (ending, heading) => {
+        const handlers = await streamWords();
+        if (ending === "the visitor stops")
+          await button("Stop without final transcript")?.props?.onClick?.();
+        else handlers?.onClose({ code: 1006 });
+        // A completion arriving after the page has ended must not turn an
+        // unconfirmed transcript into a complete one.
+        handlers?.onEvent({ type: "session.completed" });
+        const screen = text(render());
+
+        expect(screen).toContain(heading);
+        expect(screen).not.toContain("Session complete");
+        expect(screen).toContain(TRANSCRIPT_UNCONFIRMED);
+        expect(await copied(COPY_TRANSCRIPT)).toBe(note(EXPORT_UNCONFIRMED));
+      });
     });
 
     it("warns at the drain notice and says a drained session ended early", async () => {
@@ -898,7 +971,7 @@ describe("playground recovery", () => {
       emptyTranscript(),
     );
 
-    expect(serializeTranscript(state, "")).toBe(
+    expect(serializeTranscript(state, "", "confirmed")).toBe(
       "Speaker 1\nhello there\n\n" +
         `Speaker 2\nsecond\n${TRANSCRIPT_NOTE_PREFIX} ${TRANSCRIPT_GAP}\n\n` +
         `Speaker 1\nagain friend ${OPEN_WORD_NOTE}`,
@@ -926,7 +999,7 @@ describe("playground recovery", () => {
       emptyTranscript(),
     );
 
-    expect(serializeTranscript(state, "")).toBe(
+    expect(serializeTranscript(state, "", "confirmed")).toBe(
       `${OVERLAP_LABEL}:\nSpeaker 1\none three\nSpeaker 2\ntwo`,
     );
   });
@@ -941,7 +1014,7 @@ describe("playground recovery", () => {
       audio_end_s: 0,
     });
 
-    expect(serializeTranscript(state, "")).toBe(
+    expect(serializeTranscript(state, "", "confirmed")).toBe(
       "Unknown speaker\noverlapping words",
     );
   });
@@ -963,7 +1036,7 @@ describe("playground recovery", () => {
       emptyTranscript(),
     );
 
-    const text = serializeTranscript(state, "");
+    const text = serializeTranscript(state, "", "confirmed");
     expect(text).toContain("w0 ");
     expect(text.endsWith("w1999")).toBe(true);
     expect(visibleConversation(state).blocks[0]?.items[0]?.words[0]).not.toBe(

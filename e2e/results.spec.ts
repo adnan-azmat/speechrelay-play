@@ -1,4 +1,10 @@
-import { TRANSCRIPT_NOT_SAVED } from "../src/lib/messages";
+import {
+  EXPORT_SO_FAR,
+  EXPORT_UNCONFIRMED,
+  STOPPED_TITLE,
+  TRANSCRIPT_NOTE_PREFIX,
+  TRANSCRIPT_NOT_SAVED,
+} from "../src/lib/messages";
 import { expect, test } from "@playwright/test";
 import { expectInOrder, openPlayground, seedTranscript } from "./fixtures";
 
@@ -163,6 +169,66 @@ test("downloads the completed transcript as plain text", async ({ page }) => {
   expect(text).toContain("alpha transcript words");
   assertNoUnexpectedApiRequests();
 });
+
+// #297: the file and the clipboard carry the same completeness answer as the
+// screen, ahead of the speech, so a reader who never saw the page knows
+// whether it is all of it.
+for (const [ending, heading, note] of [
+  ["still running", null, EXPORT_SO_FAR],
+  ["completed", "Session complete", null],
+  ["stopped", STOPPED_TITLE, EXPORT_UNCONFIRMED],
+  ["close 1006", "Unable to continue", EXPORT_UNCONFIRMED],
+  ["finish timeout", "The final transcript did not arrive", EXPORT_UNCONFIRMED],
+] as const) {
+  test(`exports say whether the transcript is complete: ${ending}`, async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: "http://127.0.0.1:3100",
+    });
+    await page.clock.install();
+    const assertNoUnexpectedApiRequests = await openPlayground(page);
+    await seedTranscript(page);
+    if (ending === "completed")
+      await page.evaluate(() =>
+        window.__driveSocket({ type: "session.completed" }),
+      );
+    if (ending === "stopped")
+      await page
+        .getByRole("button", { name: "Stop without final transcript" })
+        .click();
+    if (ending === "close 1006")
+      await page.evaluate(() => window.__closeSocketAt(0, 1006));
+    if (ending === "finish timeout") {
+      await page.getByRole("button", { name: "Finish session" }).click();
+      await page.clock.fastForward(35_000);
+    }
+    if (heading)
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Session complete" }),
+    ).toHaveCount(ending === "completed" ? 1 : 0);
+
+    const expected = [
+      note ? `${TRANSCRIPT_NOTE_PREFIX} ${note}` : "",
+      "Speaker 1\nalpha transcript words",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    await page.getByRole("button", { name: /^Copy transcript/ }).click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(expected);
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: /^Download transcript/ }).click();
+    const stream = await (await downloadPromise).createReadStream();
+    let text = "";
+    for await (const chunk of stream!) text += chunk.toString();
+    expect(text).toBe(expected);
+    assertNoUnexpectedApiRequests();
+  });
+}
 
 // #161: a copy that fails is announced, not only printed.
 test("announces that copy is unavailable", async ({ page }) => {

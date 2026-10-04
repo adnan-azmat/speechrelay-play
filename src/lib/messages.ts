@@ -196,6 +196,18 @@ export const FINISH_TIMEOUT_DETAIL =
 // confirming the final text, so every ending answers "is this all of it?".
 export const TRANSCRIPT_UNCONFIRMED =
   "This session ended before SpeechRelay confirmed the final transcript. The text shown may not include everything that was said.";
+// A copied or downloaded transcript is read by people who never saw the page,
+// so it carries the same answer as a note ahead of the speech (#297).
+export const EXPORT_SO_FAR =
+  "The session was still running when this was exported, so this is the transcript so far.";
+export const EXPORT_UNCONFIRMED =
+  "This session ended before SpeechRelay confirmed the final transcript, so this text may not include everything that was said.";
+export const EXPORT_ENDED_EARLY =
+  "The service ended this session before it was finished, so the transcript may stop mid-sentence.";
+// The visitor's own Stop is not a confirmed completion (#297).
+export const STOPPED_TITLE = "Session stopped";
+export const STOPPED_DETAIL =
+  "You stopped the session before SpeechRelay sent the final transcript.";
 // Until session storage ships (#99), a transcript exists only in this tab.
 // The words match the dashboard's Sessions page, which says the same thing.
 export const TRANSCRIPT_KEPT =

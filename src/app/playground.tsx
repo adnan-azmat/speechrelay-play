@@ -76,6 +76,11 @@ import {
   DRAINED_NEXT_STEP,
   ENDED_EARLY_DETAIL,
   ENDED_EARLY_TITLE,
+  EXPORT_ENDED_EARLY,
+  EXPORT_SO_FAR,
+  EXPORT_UNCONFIRMED,
+  STOPPED_DETAIL,
+  STOPPED_TITLE,
   closeOutcome,
   formatDuration,
   neverReached,
@@ -142,13 +147,31 @@ const MAX_REFUSED_PRESSES = 3;
 // (#151). The type is erased at build time.
 type StreamSessionClass = (typeof import("@/lib/session"))["StreamSession"];
 
+// How much of the session the transcript is: still growing, confirmed by the
+// worker, cut short by the service, or ended without confirmation. The screen
+// and every export take their completeness wording from this one answer
+// (#201, #297).
+export type Completeness =
+  | "so far"
+  | "confirmed"
+  | "ended early"
+  | "unconfirmed";
+const EXPORT_NOTE: Record<Completeness, string> = {
+  "so far": EXPORT_SO_FAR,
+  confirmed: "",
+  "ended early": EXPORT_ENDED_EARLY,
+  unconfirmed: EXPORT_UNCONFIRMED,
+};
+
 // The copied and downloaded text follows the conversation in the order it was
 // spoken, with the same marks the screen shows (#161, #165). A stretch where
 // people talked at once is headed as such, then gives each speaker's lane in
-// the order the screen shows them (#252).
+// the order the screen shows them (#252). Anything short of a confirmed
+// transcript says so first, as a SpeechRelay note rather than speech (#297).
 export function serializeTranscript(
   transcript: TranscriptState,
   quotaWarning: string,
+  completeness: Completeness,
 ): string {
   const itemText = (item: ConversationItem) =>
     [
@@ -166,7 +189,14 @@ export function serializeTranscript(
       ? [`${OVERLAP_LABEL}:`, ...block.items.map(itemText)].join("\n")
       : itemText(block.items[0]!),
   );
-  return [...blocks, quotaWarning].filter(Boolean).join("\n\n");
+  const note = EXPORT_NOTE[completeness];
+  return [
+    note ? `${TRANSCRIPT_NOTE_PREFIX} ${note}` : "",
+    ...blocks,
+    quotaWarning,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export default function Playground({
@@ -938,12 +968,12 @@ export default function Playground({
   };
   const cancel = () => {
     sessionRef.current?.cancel();
-    sessionRef.current?.dispose();
-    clearFinishTimeout();
-    cleanupAudio();
+    // The shared teardown also moves to a new generation, so a completion
+    // already on its way cannot turn this stop into a confirmed transcript.
+    cancelStartup();
     terminalRef.current = true;
     setPhase("done");
-    setMessage("Session stopped.");
+    setMessage(STOPPED_DETAIL);
   };
   const reset = (preserveAttemptCount = false) => {
     interactedRef.current = true;
@@ -1012,7 +1042,8 @@ export default function Playground({
     durationSeconds === undefined
       ? undefined
       : `${SESSION_LENGTH_LABEL} ${formatDuration(durationSeconds)}`;
-  const transcriptText = () => serializeTranscript(transcript, quotaWarning);
+  const transcriptText = () =>
+    serializeTranscript(transcript, quotaWarning, completeness);
   const { blocks: visibleBlocks, trimmed: transcriptTrimmed } =
     visibleConversation(transcript);
   const copyTranscript = async () => {
@@ -1065,6 +1096,13 @@ export default function Playground({
       "finishing",
     ] as Phase[]
   ).includes(phase);
+  const completeness: Completeness = !completed
+    ? active
+      ? "so far"
+      : "unconfirmed"
+    : endedEarly
+      ? "ended early"
+      : "confirmed";
 
   // The server shell in page.tsx renders the static copy and the layout's one
   // <main>; this island renders only the states that change (#119, #151).
@@ -1183,11 +1221,13 @@ export default function Playground({
         <State
           headingRef={stateHeadingRef}
           title={
-            endedEarly
-              ? ENDED_EARLY_TITLE
-              : noSpeech
-                ? NO_SPEECH_TITLE
-                : "Session complete"
+            !completed
+              ? STOPPED_TITLE
+              : endedEarly
+                ? ENDED_EARLY_TITLE
+                : noSpeech
+                  ? NO_SPEECH_TITLE
+                  : "Session complete"
           }
           detail={message}
           followup={durationLabel}
@@ -1383,7 +1423,7 @@ export default function Playground({
           )}
           {/* Every ending answers the same two questions here: is this all
                 of it, and how do I keep it (#201, #187). */}
-          {!active && !completed ? (
+          {completeness === "unconfirmed" ? (
             <p className={styles.transcriptNotice}>{TRANSCRIPT_UNCONFIRMED}</p>
           ) : null}
           {unsaved ? (

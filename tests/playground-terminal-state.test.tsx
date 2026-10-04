@@ -289,8 +289,12 @@ it.each([4, 7])(
     }
     visit(page);
     expect(legends).toHaveLength(1);
-    expect(serializeTranscript(applyFinal(emptyTranscript(), final), "")).toBe(
-      `Speaker ${slot + 1}\nretained words`,
-    );
+    expect(
+      serializeTranscript(
+        applyFinal(emptyTranscript(), final),
+        "",
+        "confirmed",
+      ),
+    ).toBe(`Speaker ${slot + 1}\nretained words`);
   },
 );
