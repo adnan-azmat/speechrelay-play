@@ -357,6 +357,11 @@
   color: var(--color-text);
   font-size: var(--text-lg);
   line-height: 1.55;
+  /* A long compound word or a URL is valid speech and has no break point;
+     without this it scrolls the conversation sideways at 375px (issue 298).
+     "anywhere" also lowers the text's minimum width, so an overlap lane
+     narrows with it instead of widening the grid. */
+  overflow-wrap: anywhere;
 }
 
 @keyframes arrive {

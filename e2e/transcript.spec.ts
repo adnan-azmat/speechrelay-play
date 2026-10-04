@@ -300,3 +300,59 @@ for (const shape of ["one long turn", "alternating turns"] as const) {
     assertNoUnexpectedApiRequests();
   });
 }
+
+// #298: a long compound word, an unbroken token and a URL wrap inside the
+// conversation at 375px, in an ordinary turn, an overlap lane and an
+// unfinished word, without changing the exported text.
+test("wraps long words and URLs inside the conversation at 375px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await acceptSession(page);
+  const long = [
+    "Donaudampfschifffahrtsgesellschaftskapitän",
+    "https://example.invalid/a/very-long-continuous-transcript-token-without-natural-line-breaks-1234567890",
+  ];
+  await page.evaluate((long) => {
+    const said = (
+      speaker: string,
+      revision: number,
+      stable: number,
+      appended: string[],
+      open: string,
+      at: number,
+    ) =>
+      window.__driveSocket({
+        type: "transcript.partial",
+        speaker,
+        revision,
+        stable_prefix_words: stable,
+        appended,
+        open_word: open,
+        audio_end_s: at,
+      });
+    // An ordinary turn, then a stretch of overlap, then an unfinished word.
+    said("speaker_0", 1, 0, long, "", 0);
+    said("speaker_1", 1, 0, [long[0]!], "", 10);
+    said("speaker_0", 2, 2, [long[1]!], "", 10.5);
+    said("speaker_1", 2, 1, ["x".repeat(80)], "", 11);
+    said("speaker_0", 3, 3, [], long[0]!, 20);
+  }, long);
+  await expect(view(page).getByText("Speaking at the same time")).toBeVisible();
+  const size = await view(page).evaluate((element) => ({
+    client: element.clientWidth,
+    scroll: element.scrollWidth,
+    page: document.documentElement.scrollWidth,
+  }));
+  expect(size.scroll).toBeLessThanOrEqual(size.client);
+  expect(size.page).toBeLessThanOrEqual(375);
+
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^Download transcript/ }).click();
+  const text = readFileSync(await (await event).path(), "utf8");
+  expect(text).toContain(`${long[0]} ${long[1]}`);
+  expect(text).toContain("x".repeat(80));
+  assertNoUnexpectedApiRequests();
+});
