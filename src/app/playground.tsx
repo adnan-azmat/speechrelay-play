@@ -204,12 +204,22 @@ export function serializeTranscript(
     .join("\n\n");
 }
 
+// The page is three views of one session flow (#314): Prepare before Start,
+// Live while audio flows, and Result once a session has ended or left words
+// behind. They are presentation only; the capture, socket and transcript
+// belong to the component, so moving between views never remounts them.
+export type PlaygroundView = "prepare" | "live" | "result";
+
 export default function Playground({
-  staticSections,
+  example,
+  help,
 }: {
-  /** Server-rendered explanations shown below the working region while idle
-      or after a session; hidden during capture and finishing. */
-  staticSections?: ReactNode;
+  /** The server-rendered example conversation; part of Prepare only. */
+  example?: ReactNode;
+  /** Server-rendered explanations: shown in Prepare, folded away in Result
+      so they stay reachable without sitting in the result's reading path,
+      and hidden during capture. */
+  help?: ReactNode;
 } = {}) {
   const [phase, setPhase] = useState<Phase>(() =>
     isConfigured() ? "idle" : "not configured",
@@ -1153,6 +1163,12 @@ export default function Playground({
     : endedEarly
       ? "ended early"
       : "confirmed";
+  const view: PlaygroundView =
+    phase === "streaming" || phase === "finishing"
+      ? "live"
+      : hasResults || phase === "done" || phase === "unconfirmed"
+        ? "result"
+        : "prepare";
 
   // An unrecorded transcript exists only in this tab, and a reload or a
   // closed tab destroys it. Until its current text has been copied or
@@ -1173,13 +1189,7 @@ export default function Playground({
   // The server shell in page.tsx renders the static copy and the layout's one
   // <main>; this island renders only the states that change (#119, #151).
   return (
-    <div
-      data-session-view={
-        phase === "streaming" || phase === "finishing" || hasResults
-          ? "working"
-          : undefined
-      }
-    >
+    <div data-session-view={view}>
       {phase === "not configured" ? (
         <State
           headingRef={stateHeadingRef}
@@ -1312,7 +1322,16 @@ export default function Playground({
         />
       ) : null}
       {active ? (
-        <div className={styles.controls}>
+        <div className={view === "live" ? styles.sessionBar : styles.controls}>
+          {/* Live keeps its state, clock, meter and Finish in one bar, so
+                the conversation below is what the page is about (#300). */}
+          {phase === "streaming" ? (
+            <SessionStrip
+              level={level}
+              silent={silent}
+              elapsedSeconds={elapsedSeconds}
+            />
+          ) : null}
           {/* Once audio flows, Finish takes the primary place: Start cannot
                 be used again until the session ends. */}
           {/* A spent allowance hides Start rather than invite a refusal, and
@@ -1348,34 +1367,29 @@ export default function Playground({
               Cancel start
             </button>
           ) : null}
-          {phase === "streaming" || phase === "finishing" ? (
-            <button
-              ref={finishButtonRef}
-              type="button"
-              className={styles.primary}
-              onClick={stop}
-              disabled={phase === "finishing"}
-            >
-              Finish session
-            </button>
-          ) : null}
-          {phase === "streaming" ? (
-            <button
-              type="button"
-              className={styles.textButton}
-              onClick={cancel}
-            >
-              Stop without final transcript
-            </button>
+          {view === "live" ? (
+            <div className={styles.barActions}>
+              <button
+                ref={finishButtonRef}
+                type="button"
+                className={styles.primary}
+                onClick={stop}
+                disabled={phase === "finishing"}
+              >
+                Finish session
+              </button>
+              {phase === "streaming" ? (
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={cancel}
+                >
+                  Stop without final transcript
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
-      ) : null}
-      {phase === "streaming" ? (
-        <SessionStrip
-          level={level}
-          silent={silent}
-          elapsedSeconds={elapsedSeconds}
-        />
       ) : null}
       {/* Always mounted: a live region inserted together with its text is
             often not announced. Result cards take focus instead, and
@@ -1424,6 +1438,59 @@ export default function Playground({
           ) : null}
         </>
       ) : null}
+      {/* A result answers how to keep it before anything else: whether it
+            is all of it, whether it is saved, and the actions that keep it,
+            ahead of the words and well ahead of clearing them (#302). */}
+      {view === "result" && hasResults ? (
+        <div className={styles.keep}>
+          {completeness === "unconfirmed" ? (
+            <p className={styles.transcriptNotice}>{TRANSCRIPT_UNCONFIRMED}</p>
+          ) : null}
+          {unsaved ? (
+            <p className={styles.transcriptNotice}>{TRANSCRIPT_NOT_SAVED}</p>
+          ) : null}
+          {recorded && hasText(transcript) ? (
+            <p className={styles.transcriptNotice}>{TRANSCRIPT_KEPT}</p>
+          ) : null}
+          <div className={styles.resultActions}>
+            {/* A recorded result leads with where it is kept. The page lists
+                  every saved session, so the link carries no id (#189). */}
+            {recorded && config.appOrigin ? (
+              <a
+                className={styles.secondary}
+                href={`${config.appOrigin}/dashboard/sessions`}
+              >
+                {VIEW_IN_HISTORY}
+              </a>
+            ) : null}
+            {/* Keeping an unrecorded transcript is the one thing that cannot
+                  wait, so its download is the view's primary action. A
+                  recorded one is already kept and needs none. */}
+            <button
+              type="button"
+              className={recorded ? styles.secondary : styles.primary}
+              onClick={downloadTranscript}
+            >
+              {DOWNLOAD_TRANSCRIPT}
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={copyTranscript}
+            >
+              {COPY_TRANSCRIPT}
+            </button>
+          </div>
+          <p
+            role="status"
+            className={
+              resultNote.failed ? styles.resultNoteFailed : styles.resultNote
+            }
+          >
+            {resultNote.text}
+          </p>
+        </div>
+      ) : null}
       {hasResults || (active && visibleSpeakers.length > 0) ? (
         <section
           className={styles.results}
@@ -1438,18 +1505,26 @@ export default function Playground({
               <li key={speaker} data-speaker={speakerIndex(speaker)}>
                 <SpeakerMark speaker={speaker} />
                 <span>{speakerName(speaker)}</span>
-                <span className={styles[speakers[speaker] ?? "candidate"]}>
-                  {SPEAKER_STATUS_LABEL[speakers[speaker] ?? "candidate"]}
-                </span>
+                {/* The usual status is said, not shown: eight repeated
+                      chips pushed the words off a phone screen (#300). A
+                      voice that is only detected, or refused a track, still
+                      says so on screen. */}
+                {(speakers[speaker] ?? "candidate") === "admitted" ? (
+                  <span className={styles.srOnly}>
+                    , {SPEAKER_STATUS_LABEL.admitted}
+                  </span>
+                ) : (
+                  <span
+                    className={`${styles.keyStatus} ${
+                      styles[speakers[speaker] ?? "candidate"]
+                    }`}
+                  >
+                    {SPEAKER_STATUS_LABEL[speakers[speaker] ?? "candidate"]}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
-          {active ? (
-            <p className={styles.legend}>
-              <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
-              {OPEN_WORD_LEGEND}
-            </p>
-          ) : null}
           {/* A focusable scroll area so keyboard users can scroll it. It is
                 not a live region: words are never read out as they arrive. */}
           {transcriptTrimmed ? (
@@ -1489,77 +1564,98 @@ export default function Playground({
               {JUMP_TO_LATEST}
             </button>
           )}
-          {/* Every ending answers the same two questions here: is this all
-                of it, and how do I keep it (#201, #187). */}
-          {completeness === "unconfirmed" ? (
-            <p className={styles.transcriptNotice}>{TRANSCRIPT_UNCONFIRMED}</p>
-          ) : null}
-          {unsaved ? (
-            <p className={styles.transcriptNotice}>{TRANSCRIPT_NOT_SAVED}</p>
-          ) : null}
-          {recorded && hasText(transcript) ? (
-            <p className={styles.transcriptNotice}>{TRANSCRIPT_KEPT}</p>
-          ) : null}
-          <div className={styles.resultActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={copyTranscript}
-            >
-              {active ? COPY_TRANSCRIPT_SO_FAR : COPY_TRANSCRIPT}
-            </button>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={downloadTranscript}
-            >
-              {active ? DOWNLOAD_TRANSCRIPT_SO_FAR : DOWNLOAD_TRANSCRIPT}
-            </button>
-          </div>
-          {/* Mounted with the results so a note set by a later click is
-                announced; the lanes stay outside it. */}
-          <p
-            role="status"
-            className={
-              resultNote.failed ? styles.resultNoteFailed : styles.resultNote
-            }
-          >
-            {resultNote.text}
-          </p>
-          {!active ? (
-            <div className={styles.controls}>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={() => reset()}
-              >
-                {CLEAR_AND_START_OVER}
-              </button>
-            </div>
-          ) : null}
-          {/* The next step once the session is over: the transcript above is
-                the only copy unless it was recorded, and the account lives in
-                the dashboard (#189). It mentions saved sessions only when this
-                one was recorded (#107). */}
-          {!active && config.appOrigin ? (
-            <p className={styles.transcriptNotice}>
-              {recorded ? (
-                <>
-                  <a href={`${config.appOrigin}/dashboard/sessions`}>
-                    {VIEW_IN_HISTORY}
-                  </a>
-                  , or{" "}
-                </>
-              ) : null}
-              <a href={`${config.appOrigin}/dashboard`}>{OPEN_DASHBOARD}</a> for
-              your account and usage.
+          {active ? (
+            <p className={styles.legend}>
+              <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
+              {OPEN_WORD_LEGEND}
             </p>
           ) : null}
+          {/* While the session runs, the exports take what there is so far,
+                and the page says whether that is the only copy. Once it ends,
+                the keep block above the words carries both (#302). */}
+          {view === "live" ? (
+            <>
+              {unsaved ? (
+                <p className={styles.transcriptNotice}>
+                  {TRANSCRIPT_NOT_SAVED}
+                </p>
+              ) : null}
+              {recorded && hasText(transcript) ? (
+                <p className={styles.transcriptNotice}>{TRANSCRIPT_KEPT}</p>
+              ) : null}
+              <div className={styles.resultActions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={copyTranscript}
+                >
+                  {COPY_TRANSCRIPT_SO_FAR}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={downloadTranscript}
+                >
+                  {DOWNLOAD_TRANSCRIPT_SO_FAR}
+                </button>
+              </div>
+              {/* Mounted with the exports so a note set by a later click is
+                    announced; the lanes stay outside it. */}
+              <p
+                role="status"
+                className={
+                  resultNote.failed
+                    ? styles.resultNoteFailed
+                    : styles.resultNote
+                }
+              >
+                {resultNote.text}
+              </p>
+            </>
+          ) : (
+            <>
+              {/* Clearing is the last thing a result offers, and its label
+                    says what it throws away. */}
+              <div className={styles.controls}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => reset()}
+                >
+                  {CLEAR_AND_START_OVER}
+                </button>
+              </div>
+              {/* The account lives in the dashboard (#189). */}
+              {config.appOrigin ? (
+                <p className={styles.transcriptNotice}>
+                  <a href={`${config.appOrigin}/dashboard`}>{OPEN_DASHBOARD}</a>{" "}
+                  for your account and usage.
+                </p>
+              ) : null}
+            </>
+          )}
         </section>
       ) : null}
-      <div className={styles.explanations} hidden={active && phase !== "idle"}>
-        {staticSections}
-      </div>
+      {/* Prepare shows the example and the help; Result folds the help away
+            and drops the example, which is not this visitor's conversation
+            (#301); Live shows neither. The first render is Prepare, so both
+            are in the server-rendered page. */}
+      {view === "result" ? (
+        help ? (
+          <details className={styles.help}>
+            <summary>How the playground works</summary>
+            {help}
+          </details>
+        ) : null
+      ) : (
+        <div
+          className={styles.explanations}
+          hidden={view === "live" || (active && phase !== "idle")}
+        >
+          {example}
+          {help}
+        </div>
+      )}
     </div>
   );
 }

@@ -16,13 +16,18 @@
 }
 
 /* Preparation copy has done its job once capture starts. Keep the server
-   shell, but give the working transcript the space and attention. */
-.card:has([data-session-view="working"]) > h1 {
-  font-size: var(--text-2xl);
+   shell's heading as a quiet page title, and give the conversation and its
+   result the space and attention (issue 314). */
+.card:has([data-session-view="live"]) > h1,
+.card:has([data-session-view="result"]) > h1 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-xl);
 }
 
-.card:has([data-session-view="working"]) > .intro,
-.card:has([data-session-view="working"]) > .preflight {
+.card:has([data-session-view="live"]) > .intro,
+.card:has([data-session-view="live"]) > .preflight,
+.card:has([data-session-view="result"]) > .intro,
+.card:has([data-session-view="result"]) > .preflight {
   display: none;
 }
 
@@ -32,19 +37,100 @@
   line-height: 1.6;
 }
 
+/* The disclosures a visitor agrees to by pressing Start, so they are set to
+   be read, not as fine print. */
 .preflight {
+  max-width: var(--measure);
   margin: var(--space-4) 0 0;
   color: var(--color-muted);
-  font-size: var(--text-xs);
-  line-height: 1.5;
+  font-size: var(--text-sm);
+  line-height: 1.55;
 }
 
 .explanations {
   margin-block-start: var(--space-6);
 }
 
+.example {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.example h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.example > p {
+  margin: var(--space-1) 0 var(--space-4);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
 .replay {
-  margin: var(--space-6) 0;
+  margin: 0 0 var(--space-6);
+}
+
+/* Live: state, clock, meter and the two ways to end the session in one bar
+   between two rules, so the conversation starts right below it. */
+.sessionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin: var(--space-3) 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sessionBar .sessionStrip {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.barActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-inline-start: auto;
+}
+
+/* On a phone the actions take their own row, from the same left edge as
+   the state they follow. */
+@media (max-width: 40rem) {
+  .barActions {
+    margin-inline-start: 0;
+  }
+}
+
+/* Result: what the visitor needs to keep their words, before the words. */
+.keep {
+  margin-top: var(--space-4);
+}
+
+.keep .resultActions {
+  margin-top: var(--space-3);
+}
+
+.help {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-muted);
+}
+
+.help summary {
+  color: var(--color-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help .howItWorks {
+  margin-top: var(--space-4);
 }
 
 .controls {
@@ -259,7 +345,7 @@
 .speakerKey {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
+  gap: var(--space-1) var(--space-4);
   margin: var(--space-3) 0 0;
   padding: 0;
   list-style: none;
@@ -273,14 +359,14 @@
   gap: var(--space-2);
 }
 
-.speakerKey li > span:last-child {
+.keyStatus {
   padding: 0.1rem 0.5rem;
   border-radius: var(--control-radius);
   font-size: var(--text-xs);
 }
 
 .legend {
-  margin: var(--space-2) 0 var(--space-3);
+  margin: var(--space-2) 0 0;
   color: var(--color-muted);
   font-size: var(--text-sm);
 }
@@ -288,6 +374,7 @@
 /* Bounded so the buttons below stay put while text streams. */
 .conversation {
   max-height: min(60vh, 32rem);
+  margin-top: var(--space-3);
   overflow-y: auto;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border);
@@ -469,4 +556,20 @@
   gap: var(--space-3);
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* In a result the outcome heads the page's own content, so it is a compact
+   heading rather than a large panel that pushes the words down. */
+[data-session-view="result"] > .state {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+}
+
+[data-session-view="result"] > .state h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-xl);
+}
+
+[data-session-view="result"] > .state p {
+  margin: var(--space-1) 0 0;
 }

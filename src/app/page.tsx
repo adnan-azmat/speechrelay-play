@@ -22,12 +22,21 @@ export default function Page() {
           {HOW_IT_WORKS_AUDIO}
         </p>
         <Playground
-          staticSections={
-            <>
+          example={
+            // Labelled as an example on screen, not only to assistive
+            // technology, so its names are never read as a visitor's own
+            // speakers (#301).
+            <section className={styles.example} aria-labelledby="example-title">
+              <h2 id="example-title">Example conversation</h2>
+              <p>A recorded example with synthetic voices.</p>
               <RecordedTranscriptReplay
                 variant="playground"
                 className={styles.replay}
               />
+            </section>
+          }
+          help={
+            <>
               <HowItWorks />
               <SpeakerLimitNotice />
             </>

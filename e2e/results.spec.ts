@@ -35,17 +35,25 @@ for (const [ending, heading] of [
     await expect(page.getByText("alpha transcript words")).toBeVisible();
     for (const name of ["Copy transcript", "Download transcript"])
       await expect(page.getByRole("button", { name })).toBeVisible();
+    // #302: how to keep the words comes before the words, and clearing them
+    // comes last. #301: the example conversation is not part of a result,
+    // and the help is folded away below it.
     await expectInOrder(
       page.getByRole("heading", { name: heading }),
-      page.getByRole("region", { name: "Conversation" }),
       page.getByText(TRANSCRIPT_NOT_SAVED),
-      page.getByRole("button", { name: "Copy transcript", exact: true }),
+      page.getByRole("button", { name: "Download transcript", exact: true }),
+      page.getByRole("region", { name: "Conversation" }),
       page.getByRole("button", { name: "Clear transcript and start over" }),
+      page.getByText("How the playground works", { exact: true }),
+    );
+    await expect(
       page.getByRole("figure", {
         name: "Illustrative conversation with synthetic voices",
       }),
+    ).toHaveCount(0);
+    await expect(
       page.getByRole("heading", { name: "How it works" }),
-    );
+    ).toBeHidden();
     // #189: however the session ends, the next step is the dashboard.
     await expect(
       page.getByRole("link", { name: "Open dashboard" }),

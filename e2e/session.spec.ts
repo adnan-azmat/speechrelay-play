@@ -165,10 +165,20 @@ test("names a completed session that transcribed no speech", async ({
   await expectInOrder(
     page.getByRole("heading", { name: NO_SPEECH_TITLE }),
     page.getByRole("button", { name: "Try again" }),
+    page.getByText("How the playground works", { exact: true }),
+  );
+  await expect(
     page.getByRole("figure", {
       name: "Illustrative conversation with synthetic voices",
     }),
-  );
+  ).toHaveCount(0);
+  // Try again returns to Prepare, where the example belongs.
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    page.getByRole("figure", {
+      name: "Illustrative conversation with synthetic voices",
+    }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Copy transcript", exact: true }),
   ).toHaveCount(0);

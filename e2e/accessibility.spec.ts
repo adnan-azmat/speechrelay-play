@@ -71,13 +71,19 @@ test("announces phases, focuses a refusal and returns focus to Start", async ({
   ).toBeFocused();
   await expect(status).toHaveText("");
 
-  // Preserve the earned transcript before offering the destructive reset.
-  await page
-    .getByRole("button", { name: "Copy transcript", exact: true })
-    .focus();
+  // Preserve the earned transcript before offering the destructive reset:
+  // the keep actions come first, then the words, then clearing (#302).
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Download transcript", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Copy transcript", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("region", { name: "Conversation" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
