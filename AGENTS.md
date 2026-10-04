@@ -327,6 +327,9 @@ Its chromium revision 1228 is cached on the host; bumping it needs a browser dow
 **Chromium's real worklet always acknowledges a flush, and `track.stop()` fires no `ended` event.**
 To test a flush that is never acknowledged, drop `{ flush: true }` in `MessagePort.prototype.postMessage` (`e2e/finishing.spec.ts`, #284); to simulate a lost input, stop the fake-device track and dispatch `ended` yourself (`e2e/input-ended.spec.ts`, #306).
 
+**Prepare, Live and Result are views, not separate trees (#314).**
+`data-session-view` on the island's root drives the server shell's CSS. The transcript section must keep its position in the tree from Live to Result, so keep it in the same slot with the same element type and switch only what is inside it; a parent or key that changes between views remounts the conversation and loses the reader's scroll position. `e2e/views.spec.ts` fails if it does.
+
 **An issue number in a stylesheet comment trips the token test.**
 `tests/page-style.test.ts` forbids hex colours with `/#[0-9a-f]{3,8}/`, so a comment such as `(#231)` fails it. Write "issue 231" in CSS.
 
