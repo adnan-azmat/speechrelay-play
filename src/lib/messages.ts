@@ -221,9 +221,9 @@ export const STOPPED_TITLE = "Session stopped";
 export const STOPPED_DETAIL =
   "You stopped the session before SpeechRelay sent the final transcript.";
 // Until session storage ships (#99), a transcript exists only in this tab.
-// The words match the dashboard's Sessions page, which says the same thing.
+// The words name the dashboard's Recordings page, where the copy appears.
 export const TRANSCRIPT_KEPT =
-  "A copy is kept in your account. It appears on the dashboard's Sessions page a few minutes after the session ends.";
+  "A copy is kept in your account. It appears in Recordings a few minutes after the session ends.";
 export const TRANSCRIPT_NOT_SAVED =
   "Not saved. Download this transcript before you leave — it is the only copy.";
 // #189: after a session the visitor has a transcript and no clear next step,
@@ -231,7 +231,7 @@ export const TRANSCRIPT_NOT_SAVED =
 export const OPEN_DASHBOARD = "Open dashboard";
 // Offered only when this session was recorded; the page lists every saved
 // session, so the link carries no session id (#189).
-export const VIEW_IN_HISTORY = "View in session history";
+export const VIEW_IN_HISTORY = "Open Recordings";
 // The conversation shows only recent turns so a long session does not grow the
 // DOM without bound; copy and download still carry the whole transcript (#142).
 export const TRANSCRIPT_TRIMMED =

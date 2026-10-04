@@ -40,6 +40,12 @@ export function HeaderAccount() {
     return (
       <AccountSignedIn
         name={account.name}
+        // Saved recordings are what a returning visitor comes back for, so
+        // they are one step from any state of the page, not inside the
+        // dashboard's overview (#303).
+        links={[
+          { href: `${appOrigin}/dashboard/sessions`, label: "Recordings" },
+        ]}
         dashboardHref={`${appOrigin}/dashboard`}
         signOutHref={signOutUrl(appOrigin, window.location.origin)}
       />

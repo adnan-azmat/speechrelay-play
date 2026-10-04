@@ -103,7 +103,7 @@ test("a recorded result leads with session history and fills nothing", async ({
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("link", { name: "View in session history" }),
+    page.getByRole("link", { name: "Open Recordings" }),
   ).toBeFocused();
   expect(await filledControls(page)).toEqual([]);
 });

@@ -113,7 +113,7 @@ test("offers session history after a recorded session", async ({ page }) => {
   await page.evaluate(() =>
     window.__driveSocket({ type: "session.completed" }),
   );
-  const history = page.getByRole("link", { name: "View in session history" });
+  const history = page.getByRole("link", { name: "Open Recordings" });
   await expect(history).toHaveAttribute(
     "href",
     "https://playground.example.test/dashboard/sessions",

@@ -42,6 +42,8 @@ test("a signed-out visitor is told to sign in and never asked for the microphone
     `${appOrigin}/playground`,
   );
   await expect(header).not.toContainText("Sign out");
+  // Nothing promises saved recordings to someone who is not signed in.
+  await expect(header).not.toContainText("Recordings");
   await expect(
     page.getByRole("navigation", { name: "Access" }).getByRole("link"),
   ).toHaveAttribute("href", `${appOrigin}/playground`);
@@ -77,6 +79,10 @@ test("a signed-in visitor sees their account and starts with one click", async (
   await expect(
     account.getByRole("link", { name: "Dashboard" }),
   ).toHaveAttribute("href", `${appOrigin}/dashboard`);
+  // #303: saved recordings are one step away, ahead of the dashboard.
+  await expect(
+    account.getByRole("link", { name: "Recordings" }),
+  ).toHaveAttribute("href", `${appOrigin}/dashboard/sessions`);
   const signOut = new URL(
     (await account
       .getByRole("link", { name: "Sign out" })
