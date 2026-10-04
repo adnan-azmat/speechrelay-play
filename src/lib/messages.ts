@@ -143,6 +143,18 @@ export function microphoneFailure(error: unknown): Failure {
   };
 }
 
+// An input that ends does not come back by itself, unlike one that is muted
+// and only goes quiet (#306). Before the session starts nothing was
+// transcribed; once it runs, the page finishes it with what was heard.
+export const INPUT_ENDED_TITLE = "The microphone stopped";
+export const INPUT_ENDED_DETAIL =
+  "It stopped sending audio, so SpeechRelay finished the session with what it had already heard.";
+export const INPUT_ENDED_BEFORE_START: Failure = {
+  title: INPUT_ENDED_TITLE,
+  detail:
+    "It stopped before the session started, so nothing was transcribed. Check that it is connected and allowed for this site, then start again.",
+};
+
 export const AUDIO_PROCESSING_FAILURE: Failure = {
   title: "Audio processing could not start",
   detail:

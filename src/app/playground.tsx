@@ -79,6 +79,9 @@ import {
   EXPORT_ENDED_EARLY,
   EXPORT_SO_FAR,
   EXPORT_UNCONFIRMED,
+  INPUT_ENDED_BEFORE_START,
+  INPUT_ENDED_DETAIL,
+  INPUT_ENDED_TITLE,
   STOPPED_DETAIL,
   STOPPED_TITLE,
   closeOutcome,
@@ -307,6 +310,9 @@ export default function Playground({
   // ask for is titled as ended early rather than complete (#247).
   const [draining, setDraining] = useState(false);
   const [endedEarly, setEndedEarly] = useState(false);
+  // The session was finished because the microphone stopped, not by the
+  // visitor (#306).
+  const [inputEnded, setInputEnded] = useState(false);
 
   const clearStartupTimer = () => {
     clearTimeout(startupTimerRef.current);
@@ -356,7 +362,11 @@ export default function Playground({
     if (nodeRef.current) nodeRef.current.port.onmessage = null;
     nodeRef.current?.disconnect?.();
     contextRef.current?.close().catch(() => undefined);
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+    // Detach first, so an ordinary stop is never read as a lost microphone.
+    streamRef.current?.getTracks().forEach((track) => {
+      track.onended = null;
+      track.stop();
+    });
     sourceRef.current = undefined;
     contextRef.current = undefined;
     streamRef.current = undefined;
@@ -733,6 +743,9 @@ export default function Playground({
         return;
       }
       streamRef.current = stream;
+      stream.getTracks().forEach((track) => {
+        track.onended = () => sourceEnded(generation);
+      });
       const context = new AudioContext();
       contextRef.current = context;
       const blobUrl = URL.createObjectURL(
@@ -966,6 +979,26 @@ export default function Playground({
       setMessage("");
     }, FINISH_TIMEOUT_MS);
   };
+  // An input that ends never comes back by itself, so the page does not wait
+  // for it as it would for a quiet one (#306). Before the session starts there
+  // is nothing to keep; once it runs, Finish ends it with what was heard, and
+  // a new session needs a fresh press. While Finish is already under way, its
+  // own bounded wait decides the ending.
+  const sourceEnded = (generation: number) => {
+    if (generation !== generationRef.current) return;
+    if (terminalRef.current || refusedRef.current || finishTimerRef.current)
+      return;
+    if (!sessionRef.current?.wasAccepted) {
+      cancelStartup();
+      restoreFocusRef.current = true;
+      setFailure(INPUT_ENDED_BEFORE_START);
+      setPhase("error");
+      setMessage("");
+      return;
+    }
+    setInputEnded(true);
+    stop();
+  };
   const cancel = () => {
     sessionRef.current?.cancel();
     // The shared teardown also moves to a new generation, so a completion
@@ -994,6 +1027,7 @@ export default function Playground({
     drainingRef.current = false;
     setDraining(false);
     setEndedEarly(false);
+    setInputEnded(false);
     terminalRef.current = false;
     setCompleted(false);
     receivedWordsRef.current = false;
@@ -1225,11 +1259,13 @@ export default function Playground({
               ? STOPPED_TITLE
               : endedEarly
                 ? ENDED_EARLY_TITLE
-                : noSpeech
-                  ? NO_SPEECH_TITLE
-                  : "Session complete"
+                : inputEnded
+                  ? INPUT_ENDED_TITLE
+                  : noSpeech
+                    ? NO_SPEECH_TITLE
+                    : "Session complete"
           }
-          detail={message}
+          detail={inputEnded ? `${INPUT_ENDED_DETAIL} ${message}` : message}
           followup={durationLabel}
           action={hasResults ? undefined : () => reset()}
         />

@@ -15,7 +15,11 @@ type SessionHandlers = {
 };
 const sessions = vi.hoisted(
   () =>
-    [] as { dispose: ReturnType<typeof vi.fn>; handlers: SessionHandlers }[],
+    [] as {
+      dispose: ReturnType<typeof vi.fn>;
+      finish: ReturnType<typeof vi.fn>;
+      handlers: SessionHandlers;
+    }[],
 );
 const created = vi.hoisted(() => [] as (number | undefined)[]);
 
@@ -82,9 +86,21 @@ vi.mock("@/lib/fleet", () => ({
 vi.mock("@/lib/session", () => ({
   StreamSession: class {
     dispose = vi.fn();
+    finish = vi.fn();
+    wasAccepted = false;
 
     constructor(_url: string, _token: string, handlers: SessionHandlers) {
-      sessions.push({ dispose: this.dispose, handlers });
+      sessions.push({
+        dispose: this.dispose,
+        finish: this.finish,
+        handlers: {
+          ...handlers,
+          onEvent: (event) => {
+            if (event.type === "session.accepted") this.wasAccepted = true;
+            handlers.onEvent(event);
+          },
+        },
+      });
     }
 
     sendAudio() {
@@ -94,13 +110,18 @@ vi.mock("@/lib/session", () => ({
     sendCreate(retentionSeconds?: number) {
       created.push(retentionSeconds);
     }
-    finish() {}
     cancel() {}
   },
 }));
 
 import Playground from "@/app/playground";
-import { COPY_TRANSCRIPT_SO_FAR, EXHAUSTED_DETAIL } from "@/lib/messages";
+import {
+  COPY_TRANSCRIPT_SO_FAR,
+  EXHAUSTED_DETAIL,
+  INPUT_ENDED_BEFORE_START,
+  INPUT_ENDED_DETAIL,
+  INPUT_ENDED_TITLE,
+} from "@/lib/messages";
 
 type Element = {
   props?: { children?: unknown; onClick?: () => Promise<void> };
@@ -600,5 +621,145 @@ describe("the finish timeout", () => {
     );
     expect(page).toContain('"words":["kept","words"]');
     expect(page).not.toContain('"late"');
+  });
+});
+
+// #306: an acquired input that ends (unplugged, permission revoked, taken by
+// another app) never comes back, unlike a muted one that only goes quiet.
+describe("an input that ends", () => {
+  type Track = { stop: ReturnType<typeof vi.fn>; onended: (() => void) | null };
+  let track: Track;
+  let close: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    track = { stop: vi.fn(), onended: null };
+    close = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: async () => ({ getTracks: () => [track] }),
+      },
+    });
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        sampleRate = 16_000;
+        destination = {};
+        audioWorklet = { addModule: async () => undefined };
+        createMediaStreamSource() {
+          return { connect: () => undefined, disconnect: () => undefined };
+        }
+        close = close;
+      },
+    );
+  });
+
+  function render() {
+    hooks.cursor = 0;
+    return JSON.stringify(Playground(), (_key, value) =>
+      typeof value === "function" ? undefined : value,
+    );
+  }
+
+  /** The result card's own button ("Try again"), which a label search cannot
+      reach because the card is not rendered by this harness. */
+  function cardAction(
+    node: unknown = ((hooks.cursor = 0), Playground()),
+  ): (() => void) | undefined {
+    if (!node || typeof node !== "object") return undefined;
+    const props = (node as { props?: Record<string, unknown> }).props;
+    if (typeof props?.action === "function" && "title" in props)
+      return props.action as () => void;
+    const children = props?.children;
+    for (const child of Array.isArray(children) ? children : [children]) {
+      const action = cardAction(child);
+      if (action) return action;
+    }
+    return undefined;
+  }
+
+  it("ends a session that has not started, and waits for a fresh press", async () => {
+    vi.useFakeTimers();
+    const token = vi.spyOn(globalThis, "fetch");
+    await startSession();
+    const { handlers, dispose } = sessions[0]!;
+    track.onended!();
+
+    expect(hooks.values[0]).toBe("error");
+    expect(render()).toContain(INPUT_ENDED_BEFORE_START.detail);
+    expect(dispose).toHaveBeenCalled();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    handlers.onEvent({ type: "session.accepted" });
+    expect(hooks.values[0]).toBe("error");
+
+    cardAction()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hooks.values[0]).toBe("idle");
+    expect(sessions).toHaveLength(1);
+    expect(token).toHaveBeenCalledOnce();
+  });
+
+  it("finishes a running session with the words it has", async () => {
+    await startSession();
+    const { handlers, finish } = sessions[0]!;
+    handlers.onEvent({ type: "session.accepted" });
+    handlers.onEvent({
+      type: "transcript.final",
+      speaker: "speaker_0",
+      text: "kept words",
+    } as unknown as { type: string });
+    track.onended!();
+
+    expect(hooks.values[0]).toBe("finishing");
+    expect(finish).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(track.onended).toBeNull();
+
+    handlers.onEvent({
+      type: "session.completed",
+      reason: "end_of_stream",
+    } as { type: string });
+    const page = render();
+    expect(hooks.values[0]).toBe("done");
+    expect(page).toContain(INPUT_ENDED_TITLE);
+    expect(page).toContain(INPUT_ENDED_DETAIL);
+    expect(page).not.toContain("Session complete");
+    expect(page).toContain('"words":["kept","words"]');
+  });
+
+  it("changes nothing while Finish is already under way", async () => {
+    await startSession();
+    const { handlers, finish } = sessions[0]!;
+    handlers.onEvent({ type: "session.accepted" });
+    const ended = track.onended!;
+    hooks.cursor = 0;
+    await findButton(Playground(), "Finish session")?.props?.onClick?.();
+    ended();
+    handlers.onEvent({
+      type: "session.completed",
+      reason: "end_of_stream",
+    } as { type: string });
+
+    expect(finish).toHaveBeenCalledOnce();
+    expect(render()).not.toContain(INPUT_ENDED_TITLE);
+  });
+
+  it("ignores a handler from an earlier capture", async () => {
+    await startSession();
+    sessions[0]!.handlers.onEvent({ type: "session.accepted" });
+    const stale = track.onended!;
+    hooks.cursor = 0;
+    await findButton(
+      Playground(),
+      "Stop without final transcript",
+    )?.props?.onClick?.();
+    cardAction()!();
+    await startSession();
+    sessions[1]!.handlers.onEvent({ type: "session.accepted" });
+    stale();
+
+    expect(hooks.values[0]).toBe("streaming");
+    expect(sessions[1]!.finish).not.toHaveBeenCalled();
   });
 });
