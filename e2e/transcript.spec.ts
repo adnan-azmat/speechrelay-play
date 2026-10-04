@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { acceptSession, openPlayground, startSession } from "./fixtures";
 
@@ -145,5 +146,58 @@ test("marks unsettled words with a legend and moves nothing under reduced motion
     .getByText("(last word still being transcribed)")
     .boundingBox();
   expect(hidden?.width).toBeLessThanOrEqual(1);
+  assertNoUnexpectedApiRequests();
+});
+
+// #295: a speaker who comes back after someone else spoke shows their
+// unfinished word after that reply, and the committed word stays there, on
+// screen and in the download.
+test("places a returning speaker's unfinished word where it was spoken", async ({
+  page,
+}) => {
+  const assertNoUnexpectedApiRequests = await openPlayground(page);
+  await startSession(page);
+  await acceptSession(page);
+  const partial = (
+    speaker: string,
+    revision: number,
+    stable: number,
+    appended: string[],
+    open: string,
+    at: number,
+  ) =>
+    page.evaluate((event) => window.__driveSocket(event), {
+      type: "transcript.partial",
+      speaker,
+      revision,
+      stable_prefix_words: stable,
+      appended,
+      open_word: open,
+      audio_end_s: at,
+    });
+  const turns = view(page).locator(":scope > ol > li");
+  const download = async () => {
+    const event = page.waitForEvent("download");
+    await page.getByRole("button", { name: /^Download transcript/ }).click();
+    const file = await (await event).path();
+    return readFileSync(file, "utf8");
+  };
+
+  await partial("speaker_0", 1, 0, ["Earlier", "answer."], "", 1);
+  await partial("speaker_1", 1, 0, ["Later", "reply."], "", 5);
+  await partial("speaker_0", 2, 2, [], "Return", 9);
+  await expect(turns).toHaveCount(3);
+  await expect(turns.nth(0)).not.toContainText("Return");
+  await expect(turns.nth(2)).toContainText(/Speaker 1\s*Return/);
+  expect(await download()).toMatch(
+    /Earlier answer\.\n\nSpeaker 2\nLater reply\.\n\nSpeaker 1\nReturn \(/,
+  );
+
+  await partial("speaker_0", 3, 2, ["Returning"], "again", 10);
+  await expect(turns).toHaveCount(3);
+  await expect(turns.nth(2)).toContainText(/Speaker 1\s*Returning\s*again/);
+  expect(await download()).toMatch(
+    /Later reply\.\n\nSpeaker 1\nReturning again \(/,
+  );
   assertNoUnexpectedApiRequests();
 });

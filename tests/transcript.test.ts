@@ -313,6 +313,126 @@ describe("conversation order", () => {
     ).toBe(true);
   });
 
+  // #295: A commits, B replies, then A comes back with only an unfinished
+  // word. The word belongs after B's reply, and stays there when it commits.
+  describe("a returning speaker's unfinished word", () => {
+    const returning = (speaker = "speaker_0") => {
+      let state = applyPartial(
+        emptyTranscript(),
+        partial({
+          speaker,
+          appended: ["Earlier", "answer."],
+          open_word: "",
+          audio_end_s: 1,
+        }),
+      );
+      state = applyPartial(
+        state,
+        partial({
+          speaker: "speaker_1",
+          appended: ["Later", "reply."],
+          open_word: "",
+          audio_end_s: 5,
+        }),
+      );
+      return applyPartial(
+        state,
+        partial({
+          speaker,
+          revision: 2,
+          stable_prefix_words: 2,
+          appended: [],
+          open_word: "Return",
+          audio_end_s: 9,
+        }),
+      );
+    };
+    const shown = (state: TranscriptState) =>
+      items(state).map((item) => [item.speaker, item.words, item.openWord]);
+
+    it("shows the word after the later reply, not on the settled turn", () => {
+      expect(shown(returning())).toEqual([
+        ["speaker_0", ["Earlier", "answer."], ""],
+        ["speaker_1", ["Later", "reply."], ""],
+        ["speaker_0", [], "Return"],
+      ]);
+    });
+
+    it("commits into the same place, with no extra turn", () => {
+      let state = applyPartial(
+        returning(),
+        partial({
+          revision: 3,
+          stable_prefix_words: 2,
+          appended: [],
+          open_word: "Returni",
+          audio_end_s: 9.5,
+        }),
+      );
+      expect(shown(state).slice(1)).toEqual([
+        ["speaker_1", ["Later", "reply."], ""],
+        ["speaker_0", [], "Returni"],
+      ]);
+      state = applyPartial(
+        state,
+        partial({
+          revision: 4,
+          stable_prefix_words: 2,
+          appended: ["Returning"],
+          open_word: "again",
+          audio_end_s: 10,
+        }),
+      );
+      expect(shown(state)).toEqual([
+        ["speaker_0", ["Earlier", "answer."], ""],
+        ["speaker_1", ["Later", "reply."], ""],
+        ["speaker_0", ["Returning"], "again"],
+      ]);
+      expect(
+        shown(
+          applyFinal(state, {
+            speaker: "speaker_0",
+            text: "Earlier answer. Returning again",
+          }),
+        ),
+      ).toEqual([
+        ["speaker_0", ["Earlier", "answer."], ""],
+        ["speaker_1", ["Later", "reply."], ""],
+        ["speaker_0", ["Returning", "again"], ""],
+      ]);
+    });
+
+    it("removes the place when the word is withdrawn or the final adds nothing", () => {
+      const cleared = applyPartial(
+        returning(),
+        partial({
+          revision: 3,
+          stable_prefix_words: 2,
+          appended: [],
+          open_word: "",
+          audio_end_s: 10,
+        }),
+      );
+      const settled = applyFinal(returning(), {
+        speaker: "speaker_0",
+        text: "Earlier answer.",
+      });
+      for (const state of [cleared, settled])
+        expect(shown(state)).toEqual([
+          ["speaker_0", ["Earlier", "answer."], ""],
+          ["speaker_1", ["Later", "reply."], ""],
+        ]);
+    });
+
+    it("treats unknown words the same way under their own label", () => {
+      expect(shown(returning("unknown")).map(([speaker]) => speaker)).toEqual([
+        "unknown",
+        "speaker_1",
+        "unknown",
+      ]);
+    });
+  });
+
   it("shows a speaker with only an in-flight word or a gap at the end", () => {
     const state = applyPartial(
       emptyTranscript(),

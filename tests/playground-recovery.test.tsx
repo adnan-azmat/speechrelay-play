@@ -978,6 +978,38 @@ describe("playground recovery", () => {
     );
   });
 
+  // #295: a returning speaker's unfinished word exports after the reply that
+  // came before it, and the committed word takes the same place.
+  it("serialises a returning speaker's unfinished word where it was spoken", () => {
+    const step = (
+      state: ReturnType<typeof emptyTranscript>,
+      speaker: string,
+      revision: number,
+      stable: number,
+      appended: string[],
+      open: string,
+      at: number,
+    ) =>
+      applyPartial(state, {
+        speaker,
+        revision,
+        stable_prefix_words: stable,
+        appended,
+        open_word: open,
+        audio_end_s: at,
+      });
+    let state = step(emptyTranscript(), "speaker_0", 1, 0, ["Earlier"], "", 1);
+    state = step(state, "speaker_1", 1, 0, ["Later"], "", 5);
+    state = step(state, "speaker_0", 2, 1, [], "Return", 9);
+    expect(serializeTranscript(state, "", "confirmed")).toBe(
+      `Speaker 1\nEarlier\n\nSpeaker 2\nLater\n\nSpeaker 1\nReturn ${OPEN_WORD_NOTE}`,
+    );
+    state = step(state, "speaker_0", 3, 1, ["Returning"], "", 10);
+    expect(serializeTranscript(state, "", "confirmed")).toBe(
+      "Speaker 1\nEarlier\n\nSpeaker 2\nLater\n\nSpeaker 1\nReturning",
+    );
+  });
+
   // #252: people talking at once export as one headed stretch, each speaker's
   // words together in the order the screen shows the lanes.
   it("serialises a stretch of overlap as labelled lanes", () => {

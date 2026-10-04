@@ -169,8 +169,26 @@ function validSpeaker(speaker: string): boolean {
   return speaker === UNKNOWN_SPEAKER || /^speaker_[0-7]$/.test(speaker);
 }
 
-// Words that continue the latest turn extend it; anything else starts a new
-// turn, so the list keeps the order in which speakers' words arrived.
+// A speaker whose unfinished word arrives after someone else has spoken gets an
+// empty turn where that word arrived (#295). It holds the word's place in the
+// conversation, and the speaker's next committed words fill it there instead of
+// the word sitting on their earlier, settled turn. A speaker has at most one,
+// always their latest turn.
+function pendingIndex(turns: Turn[], speaker: string): number {
+  const index = turns.findLastIndex((turn) => turn.speaker === speaker);
+  return index >= 0 && turns[index]!.start === turns[index]!.end ? index : -1;
+}
+
+const withoutPending = (turns: Turn[], speaker: string): Turn[] => {
+  const index = pendingIndex(turns, speaker);
+  return index < 0
+    ? turns
+    : [...turns.slice(0, index), ...turns.slice(index + 1)];
+};
+
+// Words that continue the latest turn, or fill the speaker's empty turn,
+// extend it; anything else starts a new turn, so the list keeps the order in
+// which speakers' words arrived.
 function withWords(
   turns: Turn[],
   speaker: string,
@@ -179,10 +197,31 @@ function withWords(
   at: number,
 ): Turn[] {
   if (end <= start) return turns;
+  const pending = pendingIndex(turns, speaker);
+  if (pending >= 0)
+    return turns.map((turn, index) =>
+      index === pending ? { ...turn, end, to: at } : turn,
+    );
   const last = turns.at(-1);
   if (last?.speaker === speaker && last.end === start)
     return [...turns.slice(0, -1), { ...last, end, to: at }];
   return [...turns, { speaker, start, end, from: at, to: at }];
+}
+
+// Where a speaker's unfinished word belongs once their committed words are
+// placed: on their latest turn while nobody has spoken since, otherwise on an
+// empty turn at the end. Clearing the word removes an empty turn.
+function withOpenWord(
+  turns: Turn[],
+  speaker: string,
+  length: number,
+  openWord: string,
+  at: number,
+): Turn[] {
+  if (!openWord) return withoutPending(turns, speaker);
+  if (pendingIndex(turns, speaker) >= 0 || turns.at(-1)?.speaker === speaker)
+    return turns;
+  return [...turns, { speaker, start: length, end: length, from: at, to: at }];
 }
 
 export function applyPartial(
@@ -216,7 +255,13 @@ export function applyPartial(
       ...state.speakers,
       [event.speaker]: next,
     },
-    turns: withWords(state.turns, event.speaker, prior.length, next.length, at),
+    turns: withOpenWord(
+      withWords(state.turns, event.speaker, prior.length, next.length, at),
+      event.speaker,
+      next.length,
+      next.openWord,
+      at,
+    ),
     audioEnd,
   };
 }
@@ -235,9 +280,11 @@ export function applyFinal(
   const agrees = prior
     .range(0, prior.length)
     .every((word, index) => words[index] === word);
+  // A disagreeing final rewrites the speaker's turns, so an empty turn holding
+  // an unfinished word is dropped first; an agreeing one fills it in place.
   let turns = state.turns;
   if (!agrees)
-    turns = turns.flatMap((turn) =>
+    turns = withoutPending(turns, event.speaker).flatMap((turn) =>
       turn.speaker !== event.speaker
         ? [turn]
         : turn.start >= words.length
@@ -259,12 +306,9 @@ export function applyFinal(
         corrected: prior.corrected || !agrees,
       }),
     },
-    turns: withWords(
-      turns,
+    turns: withoutPending(
+      withWords(turns, event.speaker, covered, words.length, state.audioEnd),
       event.speaker,
-      covered,
-      words.length,
-      state.audioEnd,
     ),
     audioEnd: state.audioEnd,
   };
