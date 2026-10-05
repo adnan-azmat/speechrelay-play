@@ -30,10 +30,7 @@ export default function Page() {
             <section className={styles.example} aria-labelledby="example-title">
               <h2 id="example-title">Example conversation</h2>
               <p>A recorded example with synthetic voices.</p>
-              <RecordedTranscriptReplay
-                variant="playground"
-                className={styles.replay}
-              />
+              <RecordedTranscriptReplay className={styles.replay} />
             </section>
           }
           help={
