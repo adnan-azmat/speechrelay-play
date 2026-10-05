@@ -121,6 +121,9 @@ test("marks unsettled words with a legend and moves nothing under reduced motion
   const assertNoUnexpectedApiRequests = await openPlayground(page);
   await startSession(page);
   await acceptSession(page);
+  const legend = page.getByText("are still being transcribed and may change.");
+  // #321: the served HEAT4 engine sends no open word, so words alone do not
+  // bring the legend; the first open word does, and it stays after that.
   await page.evaluate(() =>
     window.__driveSocket({
       type: "transcript.partial",
@@ -128,12 +131,22 @@ test("marks unsettled words with a legend and moves nothing under reduced motion
       revision: 1,
       stable_prefix_words: 0,
       appended: ["settled"],
+      open_word: "",
+    }),
+  );
+  await expect(view(page).getByText("settled")).toBeVisible();
+  await expect(legend).toHaveCount(0);
+  await page.evaluate(() =>
+    window.__driveSocket({
+      type: "transcript.partial",
+      speaker: "speaker_0",
+      revision: 2,
+      stable_prefix_words: 1,
+      appended: [],
       open_word: "unsett",
     }),
   );
-  await expect(
-    page.getByText("are still being transcribed and may change."),
-  ).toBeVisible();
+  await expect(legend).toBeVisible();
   const turn = view(page).getByRole("listitem").first();
   await expect(turn).toContainText(
     "unsett (last word still being transcribed)",
@@ -146,6 +159,18 @@ test("marks unsettled words with a legend and moves nothing under reduced motion
     .getByText("(last word still being transcribed)")
     .boundingBox();
   expect(hidden?.width).toBeLessThanOrEqual(1);
+  await page.evaluate(() =>
+    window.__driveSocket({
+      type: "transcript.partial",
+      speaker: "speaker_0",
+      revision: 3,
+      stable_prefix_words: 1,
+      appended: ["unsettled"],
+      open_word: "",
+    }),
+  );
+  await expect(turn).toContainText("settled unsettled");
+  await expect(legend).toBeVisible();
   assertNoUnexpectedApiRequests();
 });
 

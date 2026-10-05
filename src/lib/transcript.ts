@@ -321,6 +321,11 @@ export function hasText(state: TranscriptState): boolean {
   );
 }
 
+/** Whether any speaker's unfinished word is on screen now. */
+export function hasOpenWord(state: TranscriptState): boolean {
+  return Object.values(state.speakers).some((speaker) => speaker.openWord);
+}
+
 export type ConversationItem = {
   speaker: string;
   words: string[];

@@ -103,6 +103,7 @@ import {
   applyPartial,
   conversation,
   emptyTranscript,
+  hasOpenWord,
   hasText,
   observedLag,
   rollingAverage,
@@ -229,12 +230,16 @@ export default function Playground({
     useState<TokenFailure | null>(null);
   const [tokenAttemptCount, setTokenAttemptCount] = useState(0);
   // The transcript and its observed delay move together on every partial, so
-  // they are one state update rather than two re-renders (#142).
+  // they are one state update rather than two re-renders (#142). The open-word
+  // legend waits for an open word: the served HEAT4 engine never sends one, so
+  // explaining slanted words up front promises something that never appears
+  // (#321). Once shown it stays, so the legend does not flicker per word.
   const [stream, setStream] = useState<{
     transcript: TranscriptState;
     lag?: number;
+    openWordShown?: boolean;
   }>(() => ({ transcript: emptyTranscript() }));
-  const { transcript, lag } = stream;
+  const { transcript, lag, openWordShown } = stream;
   const [speakers, setSpeakers] = useState<Record<string, SpeakerStatus>>({});
   const [fleetState, setFleetState] = useState<FleetState>("unknown");
   const [fleetDownCounted, setFleetDownCounted] = useState(false);
@@ -559,7 +564,11 @@ export default function Playground({
       setStream((current) => {
         const transcript = applyPartial(current.transcript, partial);
         if (hasText(transcript)) receivedWordsRef.current = true;
-        return { transcript, lag: nextLag ?? current.lag };
+        return {
+          transcript,
+          lag: nextLag ?? current.lag,
+          openWordShown: current.openWordShown || hasOpenWord(transcript),
+        };
       });
     }
     if (event.type === "transcript.final")
@@ -1568,7 +1577,7 @@ export default function Playground({
               {JUMP_TO_LATEST}
             </button>
           )}
-          {active ? (
+          {active && openWordShown ? (
             <p className={styles.legend}>
               <span className={styles.openWord}>{OPEN_WORD_SAMPLE}</span>{" "}
               {OPEN_WORD_LEGEND}
