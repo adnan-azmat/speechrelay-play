@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import Page from "@/app/page";
@@ -190,6 +190,26 @@ describe.each([
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
+    }
+  });
+});
+
+// The one allowed exception to "no analytics" is cookieless page-view
+// counting from this origin (owner, 2026-10-04, #313), loaded by the shared
+// site-analytics module: page views only, so nothing from a session, the
+// transcript or the token can reach it. Any other module that adds a script,
+// or any analytics package, is a new third party and fails here.
+describe("runtime scripts", () => {
+  it("are added only by the same-origin analytics module", () => {
+    const sources = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.(ts|tsx|mjs|js)$/.test(file))
+      .map((file) => ({ file, text: readFileSync(join("src", file), "utf8") }));
+    for (const { file, text } of sources) {
+      // A package import, not one of this repository's own modules.
+      expect(text, file).not.toMatch(/from\s+["'](?!@\/|\.)[^"']*analytic/);
+      expect(text, file).not.toMatch(/next\/script/);
+      if (file === join("design", "site-analytics.tsx")) continue;
+      expect(text, file).not.toMatch(/createElement\(\s*["']script/);
     }
   });
 });

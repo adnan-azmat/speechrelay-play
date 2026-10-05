@@ -129,7 +129,13 @@ Rules that follow, and that a review will check:
 - The token is fetched from `app` at session start and used for exactly one
   WebSocket connection.
 - No third-party scripts, fonts, analytics or beacons. Zero external network
-  calls beyond `app` and the worker.
+  calls beyond `app` and the worker. The one exception is cookieless page-view
+  counting from Vercel Web Analytics on this origin (owner, 2026-10-04, #313):
+  the vendored `src/design/site-analytics.tsx` loads
+  `/_vercel/insights/script.js`, sends page views only, and drops query strings
+  and fragments. Never add a custom event, an analytics package, or anything
+  that puts session data in a URL; `tests/content-policy.test.tsx` fails if
+  another module adds a script.
 
 ## The content rule — this repository's version
 
