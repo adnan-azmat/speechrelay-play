@@ -417,7 +417,11 @@ export default function Playground({
     setMessage(START_TIMEOUT);
   };
 
-  useEffect(() => () => cancelStartup(), []);
+  // The teardown reads only refs and state setters, so the first render's copy
+  // is as good as any later one. Holding it keeps the dependency stable: a new
+  // function each render would end a live session at its next re-render.
+  const [unmountTeardown] = useState(() => cancelStartup);
+  useEffect(() => unmountTeardown, [unmountTeardown]);
 
   const showFleetDown = async (
     generation?: number,
