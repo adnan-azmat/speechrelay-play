@@ -1,15 +1,16 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   AccountSignIn,
   AccountSignedIn,
   SiteFooter,
 } from "@/design/site-chrome";
-import { signInUrl, signOutUrl } from "@/lib/account";
+import { fetchAccount, signInUrl, signOutUrl } from "@/lib/account";
 import {
   accountServerSnapshot,
   accountSnapshot,
+  publishAccount,
   subscribeToAccount,
 } from "@/lib/account-store";
 import { config } from "@/lib/config";
@@ -94,4 +95,24 @@ export function SignInToStart({ className }: { className?: string }) {
   const account = useAccount();
   if (account.status === "signed in") return null;
   return <p className={className}>{SIGN_IN_TO_START}</p>;
+}
+
+/**
+ * The account read for a page without the playground island, such as the 404
+ * (#332). On the home page the island asks and publishes the answer; anywhere
+ * else nothing would, and the header's slot would wait on "checking" forever
+ * while the footer offered "Sign in". Render it only where the island is
+ * absent, so each page still makes one request.
+ */
+export function AccountCheck() {
+  useEffect(() => {
+    const appOrigin = config.appOrigin;
+    if (!appOrigin) return;
+    const controller = new AbortController();
+    void fetchAccount(appOrigin, fetch, controller.signal).then((account) => {
+      if (!controller.signal.aborted) publishAccount(account);
+    });
+    return () => controller.abort();
+  }, []);
+  return null;
 }
