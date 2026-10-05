@@ -1,4 +1,5 @@
 import Playground from "./playground";
+import { SignInToStart } from "./header-account";
 import { HowItWorks, SpeakerLimitNotice } from "./static-sections";
 import { HOW_IT_WORKS_AUDIO, LANGUAGE_NOTE } from "@/lib/messages";
 import { PLAYGROUND_CAPACITY_SENTENCE } from "@/lib/speakers";
@@ -17,9 +18,9 @@ export default function Page() {
           Follow who said what as the transcript appears. Words settle a moment
           behind the speaker while the session separates voices. {LANGUAGE_NOTE}
         </p>
+        <SignInToStart className={styles.preflight} />
         <p className={styles.preflight}>
-          Sign in with Google or GitHub to start. {PLAYGROUND_CAPACITY_SENTENCE}{" "}
-          {HOW_IT_WORKS_AUDIO}
+          {PLAYGROUND_CAPACITY_SENTENCE} {HOW_IT_WORKS_AUDIO}
         </p>
         <Playground
           example={

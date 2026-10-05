@@ -13,6 +13,7 @@ import {
   subscribeToAccount,
 } from "@/lib/account-store";
 import { config } from "@/lib/config";
+import { SIGN_IN_TO_START } from "@/lib/messages";
 
 /**
  * Who you are, in the site header, the same place every other SpeechRelay site
@@ -80,4 +81,17 @@ export function AccountFooter({
       ? { href: `${appOrigin}/dashboard`, label: "Dashboard" }
       : { href: signInUrl(appOrigin), label: "Sign in" };
   return <SiteFooter current="play" legalLinks={legalLinks} access={access} />;
+}
+
+/**
+ * The sign-in requirement before Start, on its own line beside the consent
+ * paragraph and only while nobody is known to be signed in (owner, #330). The
+ * server has no session, so the server render keeps it and a signed-out
+ * visitor reads it before any button (#129); a signed-in visitor loses it as
+ * soon as the playground's account answer arrives.
+ */
+export function SignInToStart({ className }: { className?: string }) {
+  const account = useAccount();
+  if (account.status === "signed in") return null;
+  return <p className={className}>{SIGN_IN_TO_START}</p>;
 }

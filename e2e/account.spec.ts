@@ -11,6 +11,7 @@ import {
 
 const appOrigin = "https://playground.example.test";
 const signIn = { name: "Sign in with Google or GitHub" } as const;
+const signInToStart = "Sign in with Google or GitHub to start.";
 
 test("a signed-out visitor is told to sign in and never asked for the microphone", async ({
   page,
@@ -53,8 +54,9 @@ test("a signed-out visitor is told to sign in and never asked for the microphone
   expect(await page.evaluate(() => window.__getUserMediaCalls)).toBe(0);
   expect(tokenRequests).toEqual([]);
   await expectInOrder(
+    page.getByText(signInToStart, { exact: true }),
     page.getByText(
-      /to start\. This playground handles up to eight speakers per session, four at a time\./,
+      /^This playground handles up to eight speakers per session, four at a time\. Your audio is sent/,
     ),
     gate,
     page.getByRole("figure", {
@@ -95,7 +97,7 @@ test("a signed-in visitor sees their account and starts with one click", async (
 
   await expectInOrder(
     page.getByText(
-      /to start\. This playground handles up to eight speakers per session, four at a time\./,
+      /^This playground handles up to eight speakers per session, four at a time\. Your audio is sent/,
     ),
     page.getByRole("button", { name: "Start microphone" }),
     page.getByRole("figure", {
@@ -105,6 +107,8 @@ test("a signed-in visitor sees their account and starts with one click", async (
   await expect(page.getByText("Session details", { exact: true })).toHaveCount(
     0,
   );
+  // A signed-in visitor is not told to sign in (#330).
+  await expect(page.getByText(signInToStart, { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Start microphone" }).click();
   await expect.poll(() => appSocket(page)).toBeTruthy();
   expect(await page.evaluate(() => window.__getUserMediaCalls)).toBe(1);

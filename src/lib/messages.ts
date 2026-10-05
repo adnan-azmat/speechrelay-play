@@ -24,6 +24,7 @@ export const SIGN_IN_TITLE = "Sign in to try the playground";
 export const SIGN_IN_DETAIL =
   "The playground is free, and it needs a SpeechRelay account. Sign in with Google or GitHub, and you will come back here ready to start.";
 export const SIGN_IN_ACTION = "Sign in with Google or GitHub";
+export const SIGN_IN_TO_START = "Sign in with Google or GitHub to start.";
 
 export const HOW_IT_WORKS_STEPS = [
   "Sign in with Google or GitHub. The playground is free, and each account has a limited amount of free use.",

@@ -13,6 +13,7 @@ import {
   FLEET_DOWN_TITLE,
   HOW_IT_WORKS_AUDIO,
   LANGUAGE_NOTE,
+  SIGN_IN_TO_START,
 } from "@/lib/messages";
 import { textOf } from "./helpers/html";
 
@@ -66,10 +67,13 @@ describe("before any button press", () => {
     // privacy policy are where they are covered.
     expect(text).toContain("Tell anyone else you record.");
     // Owner-approved consent wording (DECISIONS 2026-09-27): only the speaker
-    // sentence changed; the rest of the paragraph stays word for word.
-    expect(text).toContain(
-      `Sign in with Google or GitHub to start. ${CONSENT_SPEAKERS} ${HOW_IT_WORKS_AUDIO}`,
+    // sentence changed, and the sign-in line moved to a paragraph of its own
+    // that a signed-in visitor does not see (#330, DECISIONS 2026-10-05).
+    const paragraphs = [...pageHtml.matchAll(/<p\b[^>]*>(.*?)<\/p>/gs)].map(
+      (match) => textOf(match[1]!).replace(/\s+/g, " ").trim(),
     );
+    expect(paragraphs).toContain(SIGN_IN_TO_START);
+    expect(paragraphs).toContain(`${CONSENT_SPEAKERS} ${HOW_IT_WORKS_AUDIO}`);
     const startIndex = text.indexOf("Start microphone");
     // The static site can render an honest "not configured" state in CI and
     // on a fresh checkout. When the action exists, all preflight obligations
@@ -87,9 +91,7 @@ describe("before any button press", () => {
     const text = textOf(pageHtml).replace(/\s+/g, " ");
     expect(text).toContain(LANGUAGE_NOTE);
     // The consent paragraph stays word for word; the language note is not in it.
-    expect(text).toContain(
-      `Sign in with Google or GitHub to start. ${CONSENT_SPEAKERS} ${HOW_IT_WORKS_AUDIO}`,
-    );
+    expect(text).toContain(`${CONSENT_SPEAKERS} ${HOW_IT_WORKS_AUDIO}`);
     expect(text.indexOf(LANGUAGE_NOTE)).toBeLessThan(
       text.indexOf("Sign in with Google or GitHub"),
     );
